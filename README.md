@@ -40,6 +40,24 @@ the same request as cauliflowermossgrape's eDrive "Battery Control at every star
 - **Battery Control mode**: keeps the engine running far more (it charges the high-voltage battery).
 - **Hybrid mode**: the car's default, to go back.
 
+## Keep the engine running (also in P)
+
+Setting **Keep the engine running (also in P)**: *Off* (start/stop only, the default), *Battery Control mode* or
+*Sport mode*. With the app armed, at every drive (a few seconds after the car is ready to drive) it switches
+start/stop off (`5F8E`) **and** asks the car for that driving mode, the way its own menu does. Switched on during a
+drive, it starts at once. **Back to normal** puts the previous driving mode back and stops keeping until the next
+drive. If you pick another driving mode yourself, the app leaves it alone for that drive.
+
+What to expect on the 45e:
+
+- **Sport**: owners report the engine runs all the time in Sport. This is the most reliable choice.
+- **Battery Control**: the engine runs to charge the high-voltage battery up to the target set in iDrive. Once
+  the battery reaches it, the hybrid may switch the engine off again. Whether it also charges while standing in P
+  is to be measured.
+- **Start/stop off alone** (Off here) may not keep the engine running in P on a plug-in hybrid.
+- **No setting can stop the car's own safety shutdowns**, such as switching off when you open the driver's door
+  without the seat belt fastened. The app does not touch those.
+
 ## Testing it parked (first time)
 
 1. Ready to drive, in P, parking brake on. Open the app: **Read status** should show *Normal* and a DME index.

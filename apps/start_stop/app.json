@@ -1,8 +1,8 @@
 {
   "id": "start_stop",
   "title": "Start/Stop Off",
-  "description": "Switch the engine's auto start/stop off with one press (until the ignition is switched off) and back to normal, over BMW's own engine-unit job (DME 5F8E); optional at every start; Battery Control / Hybrid buttons for plug-in hybrids. Ships disarmed: nothing is sent until you switch on Send commands",
-  "version": "0.1.0",
+  "description": "Switch the engine's auto start/stop off with one press (until the ignition is switched off) and back to normal, over BMW's own engine-unit job (DME 5F8E); optional at every start; keep the engine running (also in P) via Battery Control or Sport on plug-in hybrids; Battery Control / Hybrid buttons for plug-in hybrids. Ships disarmed: nothing is sent until you switch on Send commands",
+  "version": "0.2.0",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -56,16 +56,52 @@
       "title": "Start/Stop Off",
       "repoLink": true,
       "items": [
-        ["tworow", "STATUS", "Auto start/stop"],
-        ["button", "BTN_OFF", "Switch auto start/stop off"],
-        ["button", "BTN_NORMAL", "Back to normal"],
-        ["button", "BTN_READ", "Read status"],
-        ["tworow", "LAST", "Last result"],
-        ["tworow", "INFO", "Not armed"],
-        ["button", "BTN_BC", "Battery Control mode (engine runs more)"],
-        ["button", "BTN_HYBRID", "Hybrid mode (the car's default)"]
+        [
+          "tworow",
+          "STATUS",
+          "Auto start/stop"
+        ],
+        [
+          "button",
+          "BTN_OFF",
+          "Switch auto start/stop off"
+        ],
+        [
+          "button",
+          "BTN_NORMAL",
+          "Back to normal"
+        ],
+        [
+          "button",
+          "BTN_READ",
+          "Read status"
+        ],
+        [
+          "tworow",
+          "LAST",
+          "Last result"
+        ],
+        [
+          "tworow",
+          "INFO",
+          "Not armed"
+        ],
+        [
+          "button",
+          "BTN_BC",
+          "Battery Control mode (engine runs more)"
+        ],
+        [
+          "button",
+          "BTN_HYBRID",
+          "Hybrid mode (the car's default)"
+        ]
       ],
-      "settings": ["armed", "offAtStart"]
+      "settings": [
+        "armed",
+        "keepOn",
+        "offAtStart"
+      ]
     }
   ],
   "settings": [
@@ -74,6 +110,26 @@
       "label": "Send commands (off: nothing is sent)",
       "type": "bool",
       "default": false
+    },
+    {
+      "key": "keepOn",
+      "label": "Keep the engine running (also in P)",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off (start/stop only)"
+        ],
+        [
+          "bc",
+          "Battery Control mode"
+        ],
+        [
+          "sport",
+          "Sport mode"
+        ]
+      ]
     },
     {
       "key": "offAtStart",

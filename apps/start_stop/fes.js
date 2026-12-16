@@ -19,7 +19,7 @@ const modeName = (m) => (m ? NAMES[m] || String(m).replace(/^PHEV_/, '').replace
 
 class DrivingMode {
     constructor(signals, log) {
-        this.signals = signals; this.log = log; this.mode = undefined; this.sub = null; this.listeners = [];
+        this.signals = signals; this.log = log; this.mode = undefined; this.prev = undefined; this.sub = null; this.listeners = [];
     }
     onChange(fn) { this.listeners.push(fn); }
     start() {
@@ -33,6 +33,7 @@ class DrivingMode {
     status(v) {
         const m = modeOf(v && v.actualValueModeDrivingExperience);
         if (!m || NO_VALUE.test(m) || m === this.mode) return;
+        this.prev = this.mode;
         this.mode = m;
         this.log.info('driving mode: ' + m);
         this.listeners.forEach((fn) => { try { fn(m); } catch (e) { this.log.warn('driving mode listener: ' + e); } });

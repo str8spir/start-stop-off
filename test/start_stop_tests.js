@@ -6,6 +6,17 @@
 const assert = require('assert');
 const path = require('path');
 const { Msa, AutoOff, SUB_VALUES } = require(path.join(__dirname, '..', 'apps', 'start_stop', 'msa'));
+const { KeepOn } = require(path.join(__dirname, '..', 'apps', 'start_stop', 'keep'));
+
+/** The car's driving mode: set() is taken after a moment, like the car. */
+function fakeFes(start) {
+    const f = { mode: start, prev: undefined, asked: [], listeners: [], onChange(fn) { this.listeners.push(fn); },
+        phev() { return /^PHEV_/.test(this.mode || ''); },
+        change(m) { this.prev = this.mode; this.mode = m; this.listeners.forEach((fn) => fn(m)); },
+        async set(m) { this.asked.push(m); setTimeout(() => this.change(m), 2); } };
+    return f;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A DME at 0x12 with MSA2_DEAK (5F8E). opts.needSession: 2E refused with 7F until 10 03; opts.no5F8E: 7F 22 31. */
 function fakeDme(opts) {
@@ -177,6 +188,65 @@ test('off at every start: nothing when not armed or the setting is off', async (
         await new Promise((r) => setTimeout(r, 30));
         assert.strictEqual(writes(st).length, 0);
     }
+});
+
+test('keep the engine running: start/stop off + Battery Control at the start, previous mode back on Back to normal', async () => {
+    const { link, st } = fakeDme();
+    const s = settings({ keepOn: 'bc' });
+    const fes = fakeFes('PHEV_HYBRID_ECO');
+    const m = new Msa({ link, settings: s, speed: () => 0 });
+    const k = new KeepOn({ msa: m, fes, settings: s, delayMs: 1, retryMs: 25 });
+    k.state(5); k.state(8); k.state(10);
+    await wait(40);
+    assert.deepStrictEqual(writes(st).map((r) => r[4]), [0x07], 'start/stop off');
+    assert.deepStrictEqual(fes.asked, ['PHEV_BATTERYCONTROL']);
+    assert.strictEqual(fes.mode, 'PHEV_BATTERYCONTROL');
+    await k.release();
+    await wait(10);
+    assert.strictEqual(fes.mode, 'PHEV_HYBRID_ECO', 'the mode from before');
+    k.state(10);
+    await wait(30);
+    assert.strictEqual(fes.asked.length, 2, 'not again this drive');
+});
+
+test('keep the engine running: Sport; a mode the driver picks afterwards is left alone', async () => {
+    const { link } = fakeDme();
+    const s = settings({ keepOn: 'sport' });
+    const fes = fakeFes('PHEV_HYBRID_STANDARD');
+    const m = new Msa({ link, settings: s, speed: () => 0 });
+    const k = new KeepOn({ msa: m, fes, settings: s, delayMs: 1, retryMs: 25 });
+    k.state(5); k.state(10);
+    await wait(40);
+    assert.strictEqual(fes.mode, 'PHEV_SPORT_STANDARD');
+    fes.change('PHEV_ELECTRIC_STANDARD');
+    await wait(30);
+    assert.strictEqual(fes.mode, 'PHEV_ELECTRIC_STANDARD');
+    assert.deepStrictEqual(fes.asked, ['PHEV_SPORT_STANDARD']);
+});
+
+test('keep the engine running: nothing when not armed or the setting is off', async () => {
+    for (const v of [{ armed: false, keepOn: 'bc' }, { armed: true, keepOn: 'off' }]) {
+        const { link, st } = fakeDme();
+        const s = settings(v);
+        const fes = fakeFes('PHEV_HYBRID_STANDARD');
+        const k = new KeepOn({ msa: new Msa({ link, settings: s, speed: () => 0 }), fes, settings: s, delayMs: 1, retryMs: 25 });
+        k.state(5); k.state(10); k.now();
+        await wait(30);
+        assert.strictEqual(writes(st).length, 0);
+        assert.strictEqual(fes.asked.length, 0);
+    }
+});
+
+test('keep the engine running: switched on during a drive starts at once', async () => {
+    const { link } = fakeDme();
+    const s = settings({ keepOn: 'off' });
+    const fes = fakeFes('PHEV_HYBRID_STANDARD');
+    const k = new KeepOn({ msa: new Msa({ link, settings: s, speed: () => 0 }), fes, settings: s, delayMs: 1, retryMs: 25 });
+    k.state(5); k.state(10);
+    await wait(20);
+    s.set('keepOn', 'bc'); k.now();
+    await wait(30);
+    assert.strictEqual(fes.mode, 'PHEV_BATTERYCONTROL');
 });
 
 test('built app in hu_mock: screen fills, buttons send nothing while not armed', async () => {

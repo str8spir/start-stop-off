@@ -13,6 +13,7 @@ const { Diag } = require('./lib/upstream/diag');
 const { watchCondition } = require('./lib/upstream/condition');
 const { Msa, AutoOff } = require('./msa');
 const { DrivingMode, modeName } = require('./fes');
+const { KeepOn } = require('./keep');
 
 const ENGINE = { MOTOR_AUS: 'off', MOTOR_STARTET: 'starting', MOTOR_LAEUFT: 'running', 0: 'off', 1: 'starting', 2: 'running' };
 
@@ -25,22 +26,24 @@ mgu.run({
         const msa = new Msa({ link, log, settings, speed: () => live.speed });
         const auto = new AutoOff(msa, settings, log);
         const fes = new DrivingMode(signals, log).start();
+        const keep = new KeepOn({ msa, fes, settings, log });
+        settings.onChange((key) => { if (key === 'keepOn' || key === 'armed') keep.now(); });
 
         const subs = [];
-        const keep = (p) => Promise.resolve(p).then((s) => { if (s) subs.push(s); }).catch((e) => log.warn(String(e)));
-        keep(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
+        const hold = (p) => Promise.resolve(p).then((s) => { if (s) subs.push(s); }).catch((e) => log.warn(String(e)));
+        hold(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
             statusCarSpeed2: (v) => {
                 const raw = v && v.speedVehicleCentreOfGravity;
                 live.speed = typeof raw === 'number' && raw !== 65535 ? raw * 0.015625 : undefined;
             },
         }, log));
-        keep(signals.watch('de.bmw.infotainment.vehicle.CDS', '1', {
+        hold(signals.watch('de.bmw.infotainment.vehicle.CDS', '1', {
             statusEngineStatus: (v) => {
                 const e = ENGINE[v && v.statusEngineRunDrive];
                 if (e !== live.engine) { live.engine = e; msa._changed(); }
             },
         }, log));
-        keep(watchCondition(signals, log, (n) => { live.cond = n; auto.state(n); }));
+        hold(watchCondition(signals, log, (n) => { live.cond = n; auto.state(n); keep.state(n); }));
 
         // first read once the link is up (read only), so the screen has a status when it opens
         let identified = false;
@@ -53,7 +56,7 @@ mgu.run({
         first();
 
         return {
-            msa, auto, fes, live, link,
+            msa, auto, fes, live, link, keep,
             cleanup() { fes.stop(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); },
         };
     },
@@ -62,7 +65,7 @@ mgu.run({
         const { ui, log, settings } = ctx;
         const bg = ctx.background;
         if (!bg) { await ui.cells('STATUS', 0, { Text1stRow: 'Auto start/stop', Text2ndRow: 'Safe mode: not started' }); return; }
-        const { msa, auto, fes, live } = bg;
+        const { msa, auto, fes, live, keep } = bg;
         let busyMode = false;
         let modeNote = '';
 
@@ -75,8 +78,9 @@ mgu.run({
         };
         const render = () => {
             const s = msa.state();
+            const kt = keep.on() ? ' | keeping the engine on: ' + modeName(keep.target()) + (keep.active ? '' : ' (from the next start or a setting change)') : '';
             const info = 'DME ' + (s.sgbd || '?') + ' | engine ' + (live.engine || '?') + ' | mode ' + modeName(fes.mode)
-                + ' | ' + (live.speed === undefined ? '? km/h' : Math.round(live.speed) + ' km/h');
+                + ' | ' + (live.speed === undefined ? '? km/h' : Math.round(live.speed) + ' km/h') + kt;
             return Promise.all([
                 ui.cells('STATUS', 0, { Text1stRow: 'Auto start/stop', Text2ndRow: statusText(s) }),
                 ui.cells('INFO', 0, { Text1stRow: s.armed ? 'Armed: buttons send commands' : 'Not armed: buttons send nothing', Text2ndRow: info }),
@@ -90,7 +94,12 @@ mgu.run({
         settings.onChange(() => render());
 
         ui.onClick('BTN_OFF', () => msa.press('off').catch((e) => log.warn('off: ' + e)));
-        ui.onClick('BTN_NORMAL', () => { auto.userNormal(); return msa.press('normal').catch((e) => log.warn('normal: ' + e)); });
+        ui.onClick('BTN_NORMAL', () => {
+            auto.userNormal();
+            return keep.release()
+                .then(() => msa.press('normal'))
+                .catch((e) => log.warn('normal: ' + e));
+        });
         ui.onClick('BTN_READ', () => msa.identify().catch((e) => log.warn('read: ' + e)));
         const askMode = (mode) => {
             if (busyMode) return null;
