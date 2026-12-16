@@ -87,7 +87,14 @@ class Msa {
 
     /** Read 22 5F8E. Resolves true / false (start/stop off / normal) or undefined. */
     async read() {
-        const r = await this._req(0x22, DID);
+        let r = await this._req(0x22, DID);
+        if (!r.ok && (r.nrc === 0x31 || r.nrc === 0x7E || r.nrc === 0x7F) && !this.triedSession) {
+            // some units only know a development DID in the extended session: one try per app run
+            this.triedSession = true;
+            const s = await this._req(0x10, [0x03]);
+            this.log.info('msa: 22 5F8E ' + r.reason + '; extended session 10 03 -> ' + (s.ok ? 'ok' : s.reason));
+            if (s.ok) r = await this._req(0x22, DID);
+        }
         if (r.ok && r.data.length >= 1) {
             this.supported = true;
             this.off = r.data[0] === 1;
@@ -95,6 +102,7 @@ class Msa {
         } else {
             if (r.nrc === 0x31 || r.nrc === 0x11) this.supported = false;
             this.off = undefined;
+            this.readError = r.nrc !== undefined ? 'NRC ' + hex(r.nrc) + ' ' + r.reason : r.reason;
             this.log.info('msa: 22 5F8E refused: ' + r.reason);
         }
         this._changed();

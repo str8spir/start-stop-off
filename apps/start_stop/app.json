@@ -2,7 +2,7 @@
   "id": "start_stop",
   "title": "Start/Stop Off",
   "description": "Switch the engine's auto start/stop off with one press (until the ignition is switched off) and back to normal, over BMW's own engine-unit job (DME 5F8E); optional at every start; keep the engine running (also in P) via Battery Control or Sport on plug-in hybrids; Battery Control / Hybrid buttons for plug-in hybrids. Ships disarmed: nothing is sent until you switch on Send commands",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",

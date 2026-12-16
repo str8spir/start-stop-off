@@ -71,7 +71,7 @@ mgu.run({
 
         const statusText = (s) => {
             if (s.busy) return 'Sending...';
-            if (s.supported === false) return 'Not available: the engine unit refused 22 5F8E';
+            if (s.supported === false) return 'Not available: the engine unit refused 22 5F8E (' + (msa.readError || '?') + ')';
             if (s.off === true) return 'OFF until the ignition is switched off';
             if (s.off === false) return 'Normal (the car decides)';
             return 'Unknown (press Read status)';

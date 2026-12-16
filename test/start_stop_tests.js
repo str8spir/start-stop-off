@@ -112,6 +112,21 @@ test('off is refused while moving or with the speed unknown', async () => {
     }
 });
 
+test('5F8E only in the extended session: 10 03, then read again', async () => {
+    const { link, st } = fakeDme({ no5F8E: true });
+    const orig = link.physical.bind(link);
+    let session = 1;
+    link.physical = async (t, sid, data) => {
+        if (sid === 0x10) session = data[0];
+        if (sid === 0x22 && data[0] === 0x5F && session === 3) { st.sent.push([t, sid].concat(data)); return [0x62, 0x5F, 0x8E, 0]; }
+        return orig(t, sid, data);
+    };
+    const m = new Msa({ link, settings: settings(), speed: () => 0 });
+    await m.identify();
+    assert.strictEqual(m.state().supported, true);
+    assert.strictEqual(m.state().off, false);
+});
+
 test('a DME without 5F8E is never written to', async () => {
     const { link, st } = fakeDme({ no5F8E: true });
     const m = new Msa({ link, settings: settings(), speed: () => 0 });
