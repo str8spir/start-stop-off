@@ -71,14 +71,18 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
-## Ride Height (probe): read-only look at the air suspension
+## Ride Height: the air suspension level
 
-A second app in this repo, **Ride Height (probe)** (`apps/ride_height`), reads the air suspension unit (VDP) and
-shows its variant (22 F150), level (22 D8EC: low / standard / high) and the four corner heights in mm (22 DC05).
-It sends **only 0x22 reads**: nothing moves. Identifiers come from BMW's VDP_G11 SGBD (the 7 Series' unit of the
-same family), via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd). It asks address 0x76
-first ([idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map); **Find the unit** asks every
-unit. Install it from the same Store source. It is the first step towards changing the level from a phone.
+A second app in this repo, **Ride Height** (`apps/ride_height`), talks to the air suspension unit (VDP, 0x76). It
+shows the unit's variant (22 F150) and the four corner heights live (22 DC05: mm from Normal, + = lower; on an
+X5 45e about +40 at the lowest level, 0 at Normal, -20 one step up), with the level worked out from them.
+
+From 0.2.0, **Low / Normal / High** send BMW's own job STEUERN_EHC_VEHICLE_HEIGHT (2E DC11 0002 / 0008 / 0010).
+Nothing else is written. It ships disarmed (Settings, **Send commands**), needs the car stationary and a second
+press, and sends Normal by itself once the car moves after Low or High. **Keep clear of the wheels while the
+car moves.** Identifiers from BMW's VDP_G11 SGBD via
+[emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); address from
+[idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
 
 ## Install
 

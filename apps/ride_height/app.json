@@ -1,8 +1,8 @@
 {
   "id": "ride_height",
   "title": "Ride Height (probe)",
-  "description": "READ-ONLY look at the air suspension unit (VDP): its variant, level and the four corner heights, over BMW's own diagnostic identifiers (22 F150 / D8EC / DC05 / DC06). Sends only reads; nothing moves.",
-  "version": "0.1.1",
+  "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
+  "version": "0.2.0",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -26,7 +26,7 @@
       "vehicleConditionNoCrc": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
-      "_optional": "the diagnostic link to the air suspension unit (22 reads only)",
+      "_optional": "the diagnostic link to the air suspension unit (22 reads, 2E DC11, 10 03)",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": [
         "sendTasuRequest"
@@ -34,6 +34,10 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "speed: commands only while stationary; Normal is sent once the car moves after Low / High",
+      "statusCarSpeed2": "rs"
     }
   },
   "screens": [
@@ -64,6 +68,26 @@
           "Rear"
         ],
         [
+          "tworow",
+          "LAST",
+          "Last result"
+        ],
+        [
+          "button",
+          "BTN_LOW",
+          "Low"
+        ],
+        [
+          "button",
+          "BTN_NORMAL",
+          "Normal"
+        ],
+        [
+          "button",
+          "BTN_HIGH",
+          "High"
+        ],
+        [
           "button",
           "BTN_READ",
           "Read again"
@@ -79,9 +103,18 @@
           "Raw answers"
         ]
       ],
-      "settings": []
+      "settings": [
+        "armed"
+      ]
     }
   ],
-  "settings": [],
+  "settings": [
+    {
+      "key": "armed",
+      "label": "Send commands (off: nothing is sent)",
+      "type": "bool",
+      "default": false
+    }
+  ],
   "config": {}
 }

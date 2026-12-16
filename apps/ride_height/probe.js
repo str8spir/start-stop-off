@@ -115,13 +115,11 @@ class Probe {
         this.levelNote = l.ok ? (this.level ? null : 'answer ' + (hexs(l.data) || 'empty')) : 'refused: ' + l.reason;
     }
 
-    /** Live refresh (read-only, no log lines): level and heights again. Skipped while a full read runs. */
+    /** Live refresh (read-only, no log lines): the heights again. Skipped while a full read runs. */
     async live() {
         if (this.busy) return this.state();
         this.busy = true;
         try {
-            const l = await this.send(this.addr, DIDS.level);
-            this._level(l);
             const h = await this.send(this.addr, DIDS.heights);
             if (h.ok) { this.heights = decodeHeights(h.data); this.liveAt = Date.now(); }
         } finally { this.busy = false; this._changed(); }
