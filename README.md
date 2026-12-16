@@ -50,10 +50,10 @@ drive. If you pick another driving mode yourself, the app leaves it alone for th
 
 What to expect on the 45e:
 
-- **Sport**: owners report the engine runs all the time in Sport. This is the most reliable choice.
-- **Battery Control**: the engine runs to charge the high-voltage battery up to the target set in iDrive. Once
-  the battery reaches it, the hybrid may switch the engine off again. Whether it also charges while standing in P
-  is to be measured.
+- **Battery Control** is the best chance in P. The hybrid already runs the engine in P when the battery is very low.
+  Battery Control raises the charge target, so the engine should run until it reaches that target (set it high in
+  iDrive). After that, the hybrid may switch the engine off again. Still to be measured.
+- **Sport** keeps the engine running when standing still in D (owner's report on the 45e), **but not in P**.
 - **Start/stop off alone** (Off here) may not keep the engine running in P on a plug-in hybrid.
 - **No setting can stop the car's own safety shutdowns**, such as switching off when you open the driver's door
   without the seat belt fastened. The app does not touch those.
