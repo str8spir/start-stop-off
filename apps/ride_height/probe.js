@@ -60,7 +60,8 @@ class Probe {
         this.link = o.link;
         this.log = o.log || { info() {}, warn() {} };
         this.addr = DEFAULT_ADDR;
-        this.sgbd = null; this.level = null; this.heights = null; this.sensors = null;
+        this.sgbd = null; this.level = null; this.levelNote = null; this.heights = null; this.sensors = null;
+        this.liveAt = 0;
         this.lines = [];
         this.busy = false;
         this.listeners = [];
@@ -69,8 +70,8 @@ class Probe {
     onChange(fn) { this.listeners.push(fn); }
     _changed() { this.listeners.forEach((fn) => { try { fn(this.state()); } catch (e) { this.log.warn('probe listener: ' + e); } }); }
     state() {
-        return { addr: this.addr, sgbd: this.sgbd, level: this.level, heights: this.heights, sensors: this.sensors,
-            lines: this.lines.slice(), busy: this.busy };
+        return { addr: this.addr, sgbd: this.sgbd, level: this.level, levelNote: this.levelNote, heights: this.heights,
+            sensors: this.sensors, liveAt: this.liveAt, lines: this.lines.slice(), busy: this.busy };
     }
     _note(s) { this.lines.unshift(s); this.lines = this.lines.slice(0, 8); this.log.info('probe: ' + s); }
 
@@ -97,7 +98,7 @@ class Probe {
             this.sgbd = s.ok && s.data.length >= 3 ? s.data.slice(0, 3).map(hex).join('') : null;
             this._note('0x' + hex(a) + ' F150 ' + (s.ok ? hexs(s.data) : s.reason));
             const l = await this.send(a, DIDS.level);
-            this.level = l.ok ? decodeLevel(l.data) : null;
+            this._level(l);
             this._note('0x' + hex(a) + ' D8EC ' + (l.ok ? hexs(l.data) : l.reason));
             const h = await this.send(a, DIDS.heights);
             this.heights = h.ok ? decodeHeights(h.data) : null;
@@ -105,6 +106,24 @@ class Probe {
             const n = await this.send(a, DIDS.sensors);
             this.sensors = n.ok ? decodeSensors(n.data) : null;
             this._note('0x' + hex(a) + ' DC06 ' + (n.ok ? hexs(n.data) : n.reason));
+        } finally { this.busy = false; this._changed(); }
+        return this.state();
+    }
+
+    _level(l) {
+        this.level = l.ok ? decodeLevel(l.data) : null;
+        this.levelNote = l.ok ? (this.level ? null : 'answer ' + (hexs(l.data) || 'empty')) : 'refused: ' + l.reason;
+    }
+
+    /** Live refresh (read-only, no log lines): level and heights again. Skipped while a full read runs. */
+    async live() {
+        if (this.busy) return this.state();
+        this.busy = true;
+        try {
+            const l = await this.send(this.addr, DIDS.level);
+            this._level(l);
+            const h = await this.send(this.addr, DIDS.heights);
+            if (h.ok) { this.heights = decodeHeights(h.data); this.liveAt = Date.now(); }
         } finally { this.busy = false; this._changed(); }
         return this.state();
     }

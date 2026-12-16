@@ -2,7 +2,7 @@
   "id": "ride_height",
   "title": "Ride Height (probe)",
   "description": "READ-ONLY look at the air suspension unit (VDP): its variant, level and the four corner heights, over BMW's own diagnostic identifiers (22 F150 / D8EC / DC05 / DC06). Sends only reads; nothing moves.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",

@@ -68,6 +68,19 @@ test('send() refuses anything but a 2-byte read', async () => {
     assert.ok(!/0x2E|0x31,|0x2F/.test(src.replace(/^\s*\*.*$/gm, '')), 'no write service in the code');
 });
 
+test('level refused: the reason is kept for the screen; live() reads only', async () => {
+    const { link, st } = fakeVdp(0x76);
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => (d[0] === 0xD8 ? (st.sent.push([t, sid].concat(d)), [0x7F, 0x22, 0x31]) : orig(t, sid, d));
+    const p = new Probe({ link });
+    await p.read();
+    assert.strictEqual(p.state().levelNote, 'refused: not on this unit');
+    const s = await p.live();
+    assert.deepStrictEqual(s.heights, [412, 414, 431, 429]);
+    assert.ok(s.liveAt > 0);
+    assert.ok(st.sent.every((r) => r[1] === 0x22));
+});
+
 test('decoders', () => {
     assert.strictEqual(decodeLevel([0x00, 0x02]).name, 'low');
     assert.strictEqual(decodeLevel([0x00, 0x10]).name, 'high');
