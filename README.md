@@ -71,6 +71,15 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
+## Ride Height (probe): read-only look at the air suspension
+
+A second app in this repo, **Ride Height (probe)** (`apps/ride_height`), reads the air suspension unit (VDP) and
+shows its variant (22 F150), level (22 D8EC: low / standard / high) and the four corner heights in mm (22 DC05).
+It sends **only 0x22 reads**: nothing moves. Identifiers come from BMW's VDP_G11 SGBD (the 7 Series' unit of the
+same family), via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd). It asks address 0x76
+first ([idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map); **Find the unit** asks every
+unit. Install it from the same Store source. It is the first step towards changing the level from a phone.
+
 ## Install
 
 The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
@@ -84,8 +93,10 @@ python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<v
 node test/start_stop_tests.js                         # tests
 ```
 
-To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<version>.md`, push, then run the
-**Release** workflow (Actions → Release → Run workflow). It publishes `start_stop@<version>` with the `.tgz`.
+To release: bump `version` in `apps/<app>/app.json`, add the notes (`docs/releases/<version>.md` for start_stop,
+`docs/releases/<app>/<version>.md` for the others), push, then run the **Release** workflow (Actions → Release →
+Run workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`. Ride Height: `ride_height`,
+`node test/ride_height_tests.js`.
 
 ## Credits and licence
 

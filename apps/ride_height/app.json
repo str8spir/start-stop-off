@@ -1,0 +1,87 @@
+{
+  "id": "ride_height",
+  "title": "Ride Height (probe)",
+  "description": "READ-ONLY look at the air suspension unit (VDP): its variant, level and the four corner heights, over BMW's own diagnostic identifiers (22 F150 / D8EC / DC05 / DC06). Sends only reads; nothing moves.",
+  "version": "0.1.0",
+  "autostart": false,
+  "license": "GPL-3.0-only",
+  "vendor": "str8spir",
+  "bundleNotices": [
+    "Ride Height (probe) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/str8spir/start-stop-off",
+  "loggingId": "OA7G",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car's state: nothing is sent once the car is locked and left",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the diagnostic link to the air suspension unit (22 reads only)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Ride Height (probe)",
+      "repoLink": true,
+      "items": [
+        [
+          "tworow",
+          "UNIT",
+          "Unit"
+        ],
+        [
+          "tworow",
+          "LEVEL",
+          "Level"
+        ],
+        [
+          "tworow",
+          "FRONT",
+          "Front"
+        ],
+        [
+          "tworow",
+          "REAR",
+          "Rear"
+        ],
+        [
+          "button",
+          "BTN_READ",
+          "Read again"
+        ],
+        [
+          "button",
+          "BTN_FIND",
+          "Find the unit (ask every unit)"
+        ],
+        [
+          "tworow",
+          "LOG",
+          "Raw answers"
+        ]
+      ],
+      "settings": []
+    }
+  ],
+  "settings": [],
+  "config": {}
+}
