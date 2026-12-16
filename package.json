@@ -1,0 +1,10 @@
+{
+  "name": "start-stop-off",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "python3 scripts/mgu_build.py --stub-sdk start_stop",
+    "test": "node test/start_stop_tests.js"
+  }
+}

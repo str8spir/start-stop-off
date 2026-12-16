@@ -1,0 +1,33 @@
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test
+        run: |
+          python3 scripts/mgu_build.py --stub-sdk start_stop
+          node test/start_stop_tests.js
+          rm -rf dist
+          python3 scripts/mgu_build.py --omit-sdk start_stop
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./apps/start_stop/app.json').version")
+          TAG="start_stop@${VER}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          BLOB="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}"
+          NOTES="docs/releases/${VER}.md"
+          if [ -f "$NOTES" ]; then sed -e "s#](docs/#](${BLOB}/docs/#g" "$NOTES" > /tmp/notes.md; else echo "Start/Stop Off ${VER}. See the README." > /tmp/notes.md; fi
+          gh release create "$TAG" "dist/start_stop@${VER}.tgz" --target "$GITHUB_SHA" --title "Start/Stop Off ${VER}" --notes-file /tmp/notes.md

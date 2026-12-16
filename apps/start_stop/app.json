@@ -1,0 +1,86 @@
+{
+  "id": "start_stop",
+  "title": "Start/Stop Off",
+  "description": "Switch the engine's auto start/stop off with one press (until the ignition is switched off) and back to normal, over BMW's own engine-unit job (DME 5F8E); optional at every start; Battery Control / Hybrid buttons for plug-in hybrids. Ships disarmed: nothing is sent until you switch on Send commands",
+  "version": "0.1.0",
+  "autostart": true,
+  "license": "GPL-3.0-only",
+  "vendor": "str8spir",
+  "bundleNotices": [
+    "Start/Stop Off - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/str8spir/start-stop-off",
+  "loggingId": "OA7F",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "engine running or not, shown on the screen",
+      "statusEngineStatus": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "speed: Off is sent only while stationary",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "driving mode, Battery Control and Hybrid buttons",
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "fesVehicleDynamicSwitchHMI": "w"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car's state: Off at every start, and nothing sent once the car is locked and left",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the diagnostic link to the engine unit (22 / 2E 5F8E)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Start/Stop Off",
+      "repoLink": true,
+      "items": [
+        ["tworow", "STATUS", "Auto start/stop"],
+        ["button", "BTN_OFF", "Switch auto start/stop off"],
+        ["button", "BTN_NORMAL", "Back to normal"],
+        ["button", "BTN_READ", "Read status"],
+        ["tworow", "LAST", "Last result"],
+        ["tworow", "INFO", "Not armed"],
+        ["button", "BTN_BC", "Battery Control mode (engine runs more)"],
+        ["button", "BTN_HYBRID", "Hybrid mode (the car's default)"]
+      ],
+      "settings": ["armed", "offAtStart"]
+    }
+  ],
+  "settings": [
+    {
+      "key": "armed",
+      "label": "Send commands (off: nothing is sent)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "offAtStart",
+      "label": "Switch start/stop off at every start",
+      "type": "bool",
+      "default": false
+    }
+  ],
+  "config": {}
+}

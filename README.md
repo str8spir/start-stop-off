@@ -1,0 +1,81 @@
+# Start/Stop Off
+
+An app for BMW iDrive 7 (MGU) head units, installed from the [MGU Store](https://github.com/robertnisipeanu/mgu-store). It switches the engine's **auto start/stop (MSA) off with one press**, and back
+to normal with another, without having to be in Sport. It ships **disarmed**: nothing is sent to the car until
+you switch on **Send commands** in its settings.
+
+## What it sends
+
+BMW's own engine-unit job **MSA2_DEAK** (DME, diagnostic address `0x12`, DID `0x5F8E`), from BMW's SGBD for the
+B38 / B48 / B58 engine units (`dme_bx8`, `dme_bx80`–`82`), over the head unit's own diagnostic link (the same
+link Live Adjustments and xDrive off use):
+
+| Button | Request | Effect |
+|---|---|---|
+| Read status | `22 5F8E` (and `22 F150`, the unit's SGBD index) | read only: 1 = start/stop off, 0 = normal |
+| Switch auto start/stop off | `2E 5F8E 07` | off **until the ignition is switched off** (BMW: "bis die Zündung neu eingeschaltet wird") |
+| Back to normal | `2E 5F8E 00` | start/stop handed back to the car at once |
+
+`2E 5F8E 08` is BMW's *permanent* version (only allowed under 250 km). The app **never** sends it: the code only
+lets `00` and `07` through, and a test checks that.
+
+Off is sent only when the app is armed, the engine unit answered the status read, and the car is stationary, and
+it needs a second press within 6 s. Back to normal works at any speed. If the unit answers "not in this session"
+(NRC `7E` / `7F`), the app opens the extended session (`10 03`) and sends once more. It never tries security access
+(`27`). After every write it reads `5F8E` back and says whether the unit really took it.
+
+**Switch start/stop off at every start** (setting, off by default): once per drive, a few seconds after the car is
+ready to drive, it reads `5F8E` and sends Off if it is normal. Pressing Back to normal stops it until the next drive.
+
+## Plug-in hybrids (X5 xDrive45e, 330e ...)
+
+There is no start/stop button on these cars, and the engine stopping is mostly the **hybrid system** choosing to
+drive on electricity, not classic start/stop. So `5F8E` may keep the engine running at a stop once it is already
+running, but it will **not** force the engine on in Hybrid or Electric. Whether it does anything at all on a given
+car is measured, not assumed: the read-back and the engine state on the screen show it.
+
+For that reason the app also has two driving-mode buttons, sent the way the car's own menu does (no diagnostic job;
+the same request as cauliflowermossgrape's eDrive "Battery Control at every start"):
+
+- **Battery Control mode**: keeps the engine running far more (it charges the high-voltage battery).
+- **Hybrid mode**: the car's default, to go back.
+
+## Testing it parked (first time)
+
+1. Ready to drive, in P, parking brake on. Open the app: **Read status** should show *Normal* and a DME index.
+   If it says *Not available*, the engine unit has no `5F8E` and nothing will ever be written.
+2. Settings → **Send commands** on.
+3. Driving mode **Sport** so the engine runs. Press **Switch auto start/stop off** twice. The status should say *OFF*.
+4. Switch back to **Hybrid** in P and watch the engine (and the app's engine field) for a minute.
+5. **Back to normal**, or switch the car off and on: either brings start/stop back.
+
+Risks: a diagnostic write to the engine unit. The worst expected results are no effect, or an information entry
+in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
+Use at your own risk.
+
+## Install
+
+The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
+In the Store: add a source, GitHub, `str8spir/start-stop-off`, channel **Releases**, and install **Start/Stop Off**.
+It starts with the head unit (for "off at every start"); open it from the apps menu.
+
+## Build and release
+
+```sh
+python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<version>.tgz)
+node test/start_stop_tests.js                         # tests
+```
+
+To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<version>.md`, push, then run the
+**Release** workflow (Actions → Release → Run workflow). It publishes `start_stop@<version>` with the `.tgz`.
+
+## Credits and licence
+
+GPL-3.0 (see LICENSE).
+
+- App runtime and builder (`apps/start_stop/lib/*.js`, `scripts/`): from [Cluster+](https://github.com/chyiz/idrive7-cluster-plus)
+  by chyiz (GPL-3.0), via [str8spir/cluster-plus-tuned](https://github.com/str8spir/cluster-plus-tuned).
+- Diagnostic link and vehicle state (`apps/start_stop/lib/upstream/`), and the Battery Control request: from
+  [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
+- The engine unit's job: BMW's SGBD descriptions as published in the EdiabasX SGBD reference
+  ([emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd)).
