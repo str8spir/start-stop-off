@@ -84,6 +84,20 @@ car moves.** Identifiers from BMW's VDP_G11 SGBD via
 [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); address from
 [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
 
+## Display Brightness: screens too dim behind tinted windows
+
+A third app, **Display Brightness (probe)** (`apps/display_bright`), is for cars whose cluster and head-unit
+screen dim too much by day behind smoked windows. 0.1.0 is **read-only**: it shows what the head-unit screen
+is told by the car (22 4024 at the head unit 0x63: the cluster's light sensor value DSTN_LCD_LUM, the dimmer
+wheel, the brightness offset), the screen's own light sensor in lux (22 400A), its dimming curve as it is in RAM
+(22 4010) and the car's day / night signal, live every 2 s. Nothing is written.
+
+The plan for a later version (only with the owner's OK): switch the screen's dimming curve live with BMW's own
+job STEUERN_CID_CODIERDATEN (2E 4010), which changes it **in RAM only**; the coding comes back at every head-unit
+restart. Identifiers from BMW's HU_MGU SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd).
+The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
+DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
+
 ## Install
 
 The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
@@ -100,7 +114,7 @@ node test/start_stop_tests.js                         # tests
 To release: bump `version` in `apps/<app>/app.json`, add the notes (`docs/releases/<version>.md` for start_stop,
 `docs/releases/<app>/<version>.md` for the others), push, then run the **Release** workflow (Actions → Release →
 Run workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`. Ride Height: `ride_height`,
-`node test/ride_height_tests.js`.
+`node test/ride_height_tests.js`. Display Brightness: `display_bright`, `node test/display_bright_tests.js`.
 
 ## Credits and licence
 

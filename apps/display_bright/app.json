@@ -1,0 +1,104 @@
+{
+  "id": "display_bright",
+  "title": "Display Brightness (probe)",
+  "description": "Read-only look at what sets the head-unit screen's brightness behind tinted windows: the cluster light sensor value the screen is told, the screen's own lux sensor, its dimming curve, the dimmer wheel and the car's day / night signal, live. Nothing is written",
+  "version": "0.1.0",
+  "autostart": false,
+  "license": "GPL-3.0-only",
+  "vendor": "str8spir",
+  "bundleNotices": [
+    "Display Brightness (probe) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/str8spir/start-stop-off",
+  "loggingId": "OA7D",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car's state: nothing is sent once the car is locked and left",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the diagnostic link to the head unit's screen and the cluster (22 reads only)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's own day / night signal",
+      "statusDayNightChangeOver": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the light status (low beam on?)",
+      "statusLightStatus": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Display Brightness (probe)",
+      "repoLink": true,
+      "items": [
+        [
+          "tworow",
+          "UNIT",
+          "Unit"
+        ],
+        [
+          "tworow",
+          "CLUSTER",
+          "Cluster light sensor"
+        ],
+        [
+          "tworow",
+          "SCREEN",
+          "Screen light sensor"
+        ],
+        [
+          "tworow",
+          "USER",
+          "Dimmer wheel / offset"
+        ],
+        [
+          "tworow",
+          "DAYNIGHT",
+          "Day / night"
+        ],
+        [
+          "tworow",
+          "CURVE",
+          "Dimming curve"
+        ],
+        [
+          "button",
+          "BTN_READ",
+          "Read again"
+        ],
+        [
+          "button",
+          "BTN_FIND",
+          "Find the screen (ask every unit)"
+        ],
+        [
+          "tworow",
+          "LOG",
+          "Raw answers"
+        ]
+      ]
+    }
+  ],
+  "settings": [],
+  "config": {}
+}

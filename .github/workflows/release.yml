@@ -6,7 +6,7 @@ on:
         description: App to release
         type: choice
         default: start_stop
-        options: [start_stop, ride_height]
+        options: [start_stop, ride_height, display_bright]
 permissions:
   contents: write
 jobs:
