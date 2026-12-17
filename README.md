@@ -86,15 +86,15 @@ car moves.** Identifiers from BMW's VDP_G11 SGBD via
 
 ## Display Brightness: screens too dim behind tinted windows
 
-A third app, **Display Brightness (probe)** (`apps/display_bright`), is for cars whose cluster and head-unit
-screen dim too much by day behind smoked windows. 0.1.0 is **read-only**: it shows what the head-unit screen
-is told by the car (22 4024 at the head unit 0x63: the cluster's light sensor value DSTN_LCD_LUM, the dimmer
-wheel, the brightness offset), the screen's own light sensor in lux (22 400A), its dimming curve as it is in RAM
-(22 4010) and the car's day / night signal, live every 2 s. Nothing is written.
-
-The plan for a later version (only with the owner's OK): switch the screen's dimming curve live with BMW's own
-job STEUERN_CID_CODIERDATEN (2E 4010), which changes it **in RAM only**; the coding comes back at every head-unit
-restart. Identifiers from BMW's HU_MGU SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd).
+A third app, **Display Brightness** (`apps/display_bright`), is for cars whose screens dim too much by day behind
+smoked windows. The head-unit screen takes its brightness from the cluster's light sensor (DSTN_LCD_LUM), which
+the tint fools. **Day boost** (off by default; Auto = by day from the car's own day / night signal, or Always)
+raises the dark end of the screen's dimming curve to a chosen **Day level** with BMW's own job
+STEUERN_CID_CODIERDATEN (2E 4010 at 0x63). That changes the curve **in RAM only**: every head-unit restart brings
+the coding back, and the app writes the car's own curve back at night, on Off and when it stops. It also shows,
+read-only, what the screen is told (22 4024), its own lux sensor (22 400A) and the curve (22 4010), live.
+Identifiers from BMW's HU_MGU SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd).
+The cluster isn't covered yet.
 The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
 DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
 

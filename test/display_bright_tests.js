@@ -104,10 +104,114 @@ test('built app in hu_mock: screen fills without errors', async () => {
     await new Promise((r) => setTimeout(r, 150));
     assert.strictEqual(errors.length, 0, errors.join('; '));
     assert.ok(cells.UNIT && /0x63/.test(cells.UNIT.Text1stRow), JSON.stringify(cells.UNIT));
+    assert.ok(cells.BOOST && /Off/.test(cells.BOOST.Text1stRow), JSON.stringify(cells.BOOST));
+    assert.strictEqual(hu.settings.get('mode'), 'off', 'ships off');
     ['CLUSTER', 'SCREEN', 'USER', 'DAYNIGHT', 'CURVE', 'LOG'].forEach((k) => assert.ok(cells[k], k));
     hu.ui.comp('BTN_READ').emit('action', {});
     await new Promise((r) => setTimeout(r, 30));
     if (hu.ctx.stop) hu.ctx.stop();
+});
+
+// ---- Day boost (boost.js) ----
+const { Boost, boosted } = require(path.join(__dirname, '..', 'apps', 'display_bright', 'boost'));
+// Sorin's X5 45e, 2026-12-17 (the last 5 bytes were off-screen)
+const CAR = [0x00, 0x00, 0x1F, 0xC0, 0x7F, 0x00, 0x01, 0x45, 0x27, 0x10, 0x7F, 0x00,
+    0x0F, 0x0A, 0x01, 0x0A, 0x04, 0x80, 0x07, 0x01, 0x01, 0x64, 0x00, 0x0F, 0x05, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00];
+function fakeScreen(o) {
+    o = o || {};
+    const st = { ram: CAR.slice(), sent: [], session: 1 };
+    const link = {
+        available: true,
+        async physical(target, sid, data) {
+            st.sent.push([target, sid].concat(data));
+            if (target !== 0x63) return null;
+            if (sid === 0x10) { st.session = data[0]; return [0x50, data[0]]; }
+            if (sid === 0x22 && data[0] === 0x40 && data[1] === 0x10) return [0x62, 0x40, 0x10].concat(st.ram);
+            if (sid === 0x2E) {
+                if (o.needExtended && st.session !== 3) return [0x7F, 0x2E, 0x22];
+                st.ram = data.slice(2); return [0x6E, 0x40, 0x10];
+            }
+            return [0x7F, sid, 0x31];
+        },
+    };
+    return { link, st };
+}
+const settingsOf = (v) => ({ get: (k) => v[k] });
+const writes = (st) => st.sent.filter((r) => r[1] === 0x2E);
+const y = (b, i) => (b[i] << 8) | b[i + 1];
+
+test('boosted raises only Y1 / Y2, never lowers, keeps every other byte', () => {
+    const b = boosted(CAR, 50);
+    assert.strictEqual(y(b, 6), 16256); assert.strictEqual(y(b, 8), 16256);
+    assert.deepStrictEqual(b.slice(0, 6), CAR.slice(0, 6));
+    assert.deepStrictEqual(b.slice(10), CAR.slice(10));
+    const low = boosted(CAR, 20);
+    assert.strictEqual(y(low, 6), 6502); assert.strictEqual(y(low, 8), 0x2710, 'Y2 stays the car\'s when that is higher');
+    assert.strictEqual(y(boosted(CAR, 100), 8), 0x7F00);
+});
+
+test('mode off (the default): nothing is written, whatever day / night says', async () => {
+    const { link, st } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({}) });
+    await b.capture();
+    await b.dayNight('day');
+    await b.dayNight('night');
+    assert.strictEqual(writes(st).length, 0);
+    assert.strictEqual(b.state().mode, 'off');
+});
+
+test('auto: boost by day, the car\'s own block back at night and on an invalid signal', async () => {
+    const { link, st } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({ mode: 'auto', dayLevel: '60' }) });
+    await b.capture();
+    await b.dayNight('day');
+    assert.strictEqual(y(st.ram, 6), Math.round(0x7F00 * 0.6));
+    assert.ok(b.state().on);
+    await b.dayNight('day');
+    assert.strictEqual(writes(st).length, 1, 'no second write for the same state');
+    await b.dayNight('night');
+    assert.deepStrictEqual(st.ram, CAR, 'night: exactly the car\'s own block');
+    await b.dayNight('day'); await b.dayNight('invalid');
+    assert.deepStrictEqual(st.ram, CAR);
+    assert.ok(writes(st).every((r) => r[0] === 0x63 && r[2] === 0x40 && r[3] === 0x10 && r.length === 4 + 32), 'only 2E 4010 + 32 bytes at 0x63');
+});
+
+test('giveBack writes the car\'s own block when the app stops', async () => {
+    const { link, st } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({ mode: 'always' }) });
+    await b.capture(); await b.apply();
+    assert.notDeepStrictEqual(st.ram, CAR);
+    await b.giveBack();
+    assert.deepStrictEqual(st.ram, CAR);
+});
+
+test('refused in the default session: once more in the extended session', async () => {
+    const { link, st } = fakeScreen({ needExtended: true });
+    const b = new Boost({ link, settings: settingsOf({ mode: 'always' }) });
+    await b.capture(); await b.apply();
+    assert.strictEqual(st.session, 3);
+    assert.ok(b.state().on, b.state().last);
+});
+
+test('app restarted while boosted: the saved block is the car\'s own', async () => {
+    const { link, st } = fakeScreen();
+    let saved = null;
+    const store = { load: () => saved, save: (v) => { saved = v; } };
+    const b1 = new Boost({ link, settings: settingsOf({ mode: 'always', dayLevel: '80' }), store });
+    await b1.capture(); await b1.apply();
+    const b2 = new Boost({ link, settings: settingsOf({ mode: 'off' }), store });
+    await b2.capture();
+    assert.deepStrictEqual(b2.orig, CAR);
+    await b2.apply();
+    assert.deepStrictEqual(st.ram, CAR, 'off after a restart: the car\'s own back');
+    assert.strictEqual(saved, null);
+});
+
+test('send refuses anything but 2E 4010 with 32 bytes', async () => {
+    const { link } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({}) });
+    await assert.rejects(b._send([0x40, 0x10, 1, 2]));
+    await assert.rejects(b._send([0xD5, 0xC4].concat(CAR)));
 });
 
 (async () => {
