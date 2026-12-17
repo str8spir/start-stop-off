@@ -71,6 +71,19 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
+## Ride Height: the air suspension level
+
+A second app in this repo, **Ride Height** (`apps/ride_height`), talks to the air suspension unit (VDP, 0x76). It
+shows the unit's variant (22 F150) and the four corner heights live (22 DC05: mm from Normal, + = lower; on an
+X5 45e about +40 at the lowest level, 0 at Normal, -20 one step up), with the level worked out from them.
+
+From 0.2.0, **Low / Normal / High** send BMW's own job STEUERN_EHC_VEHICLE_HEIGHT (2E DC11 0002 / 0008 / 0010).
+Nothing else is written. It ships disarmed (Settings, **Send commands**), needs the car stationary and a second
+press, and sends Normal by itself once the car moves after Low or High. **Keep clear of the wheels while the
+car moves.** Identifiers from BMW's VDP_G11 SGBD via
+[emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); address from
+[idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
+
 ## Install
 
 The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
@@ -84,8 +97,10 @@ python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<v
 node test/start_stop_tests.js                         # tests
 ```
 
-To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<version>.md`, push, then run the
-**Release** workflow (Actions → Release → Run workflow). It publishes `start_stop@<version>` with the `.tgz`.
+To release: bump `version` in `apps/<app>/app.json`, add the notes (`docs/releases/<version>.md` for start_stop,
+`docs/releases/<app>/<version>.md` for the others), push, then run the **Release** workflow (Actions → Release →
+Run workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`. Ride Height: `ride_height`,
+`node test/ride_height_tests.js`.
 
 ## Credits and licence
 
