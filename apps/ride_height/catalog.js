@@ -35,7 +35,11 @@ function search(file) {
             names(u[k]).forEach((n) => {
                 if (!(WANT.test(n) && !NOT.test(n))) return;
                 hits.push(short + '.' + n + ' (' + kind + ')');
-                if (STRONG.test(n)) strongFull.push({ iface, member: n, kind });
+                if (STRONG.test(n)) {
+                    const def = (k === 'fields' && u[k] && !Array.isArray(u[k])) ? u[k][n] : null;
+                    const modes = def && typeof def === 'object' ? ['getter', 'notifier', 'setter'].filter((m) => m in def).join('/') : '';
+                    strongFull.push({ iface, member: n, kind: modes ? kind + ': ' + modes : kind });
+                }
             });
         });
     });
