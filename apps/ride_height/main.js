@@ -11,6 +11,7 @@ const { Diag } = require('./lib/upstream/diag');
 const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
+const { Recorder } = require('./recorder');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
@@ -55,6 +56,31 @@ mgu.run({
         height.onChange(() => render());
         settings.onChange(() => render());
         let found = null, page = 0;
+        // strong matches, one per row, with their full interface name
+        const showStrong = () => {
+            const list = (found && found.strongFull) || [];
+            return Promise.all([0, 1, 2, 3, 4, 5].map((i) => {
+                const x = list[i];
+                return ui.cells('STRONG_' + (i + 1), 0, x ? { Text1stRow: x.member + ' (' + x.kind + ')', Text2ndRow: x.iface + (x.instances.length ? ' | instance ' + x.instances.join(', ') : '') }
+                    : { Text1stRow: 'Strong match ' + (i + 1), Text2ndRow: found ? '-' : 'press Search first' });
+            })).catch((e) => log.warn('strong: ' + e));
+        };
+        // recorder (read-only)
+        const rec = new Recorder({ signals, log, instances: (i) => catalog.instances(i) });
+        let recPage = 0;
+        const showRec = () => {
+            const n = rec.entries.length;
+            const pages = Math.max(1, Math.ceil(n / 3));
+            if (recPage >= pages) recPage = pages - 1;
+            const part = rec.entries.slice(recPage * 3, recPage * 3 + 3).map((e) => '+' + e.s + 's ' + e.v).join(' || ');
+            return ui.cells('REC', 0, { Text1stRow: rec.note + ' | ' + n + ' values, page ' + (recPage + 1) + '/' + pages, Text2ndRow: part || 'nothing yet' })
+                .catch((e) => log.warn('rec: ' + e));
+        };
+        rec.onChange(() => { recPage = Math.max(0, Math.ceil(rec.entries.length / 3) - 1); showRec(); });
+        ui.onClick('BTN_REC', () => rec.start().catch((e) => log.warn('rec start: ' + e)));
+        ui.onClick('BTN_STOP', () => rec.stop().catch((e) => log.warn('rec stop: ' + e)));
+        ui.onClick('BTN_SHOWREC', () => { const pages = Math.max(1, Math.ceil(rec.entries.length / 3)); recPage = (recPage + 1) % pages; return showRec(); });
+        showRec(); showStrong();
         const PAGE = 4;
         const showCatalog = () => {
             const n = found.hits.length;
@@ -66,7 +92,7 @@ mgu.run({
         ui.onClick('BTN_IFACES', () => {
             if (!found) { found = catalog.search(); page = 0; found.hits.forEach((h) => log.info('catalog: ' + h)); }
             else page = (page + 1) % Math.max(1, Math.ceil(found.hits.length / PAGE));
-            return showCatalog();
+            return Promise.all([showCatalog(), showStrong()]);
         });
         ui.onClick('BTN_LOW', () => height.press('low').catch((e) => log.warn('low: ' + e)));
         ui.onClick('BTN_NORMAL', () => height.press('normal').catch((e) => log.warn('normal: ' + e)));
@@ -84,6 +110,6 @@ mgu.run({
         const first = () => { if (link.available) probe.read().catch((e) => log.warn('read: ' + e)); };
         link.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
+        ctx.stop = () => { clearInterval(tick); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
     },
 });

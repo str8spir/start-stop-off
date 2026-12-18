@@ -192,6 +192,19 @@ test('catalog search finds level interfaces, skips battery / fuel levels', () =>
     assert.deepStrictEqual(r.hits.slice().sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
 });
 
+test('recorder keeps changes only, stops cleanly', async () => {
+    const { Recorder } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'recorder'));
+    let h = null, shut = 0;
+    const signals = { async watch(iface, inst, handlers) { assert.strictEqual(iface, 'de.bmw.chassis.VehicleModel'); h = handlers.StatusLevelControlSystemVehicle2_2; return { shutdown: async () => { shut++; } }; } };
+    const r = new Recorder({ signals, instances: () => ['1'] });
+    await r.start();
+    h({ level: 3 }); h({ level: 3 }); h({ level: 2 });
+    assert.strictEqual(r.entries.length, 2);
+    await r.stop();
+    assert.strictEqual(shut, 1);
+    assert.ok(/2 values/.test(r.note));
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));

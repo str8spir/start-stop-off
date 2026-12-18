@@ -26,17 +26,33 @@ function search(file) {
     try { db = JSON.parse(fs.readFileSync(file || CATALOG, 'utf8')); } catch (e) { return { ok: false, reason: String(e && e.message || e), hits: [] }; }
     const ifaces = (db && db.interfaces) || {};
     const hits = [];
+    const strongFull = [];
     Object.keys(ifaces).forEach((iface) => {
         const u = ifaces[iface] || {};
         const short = iface.split('.').slice(-2).join('.');
         if (WANT.test(short) && !NOT.test(short)) hits.push(iface + ' (interface)');
         [['fields', 'field'], ['methods', 'method'], ['events', 'event'], ['broadcasts', 'event']].forEach(([k, kind]) => {
-            names(u[k]).forEach((n) => { if (WANT.test(n) && !NOT.test(n)) hits.push(short + '.' + n + ' (' + kind + ')'); });
+            names(u[k]).forEach((n) => {
+                if (!(WANT.test(n) && !NOT.test(n))) return;
+                hits.push(short + '.' + n + ' (' + kind + ')');
+                if (STRONG.test(n)) strongFull.push({ iface, member: n, kind });
+            });
         });
     });
     const strong = hits.filter((h) => STRONG.test(h));
     const rest = hits.filter((h) => !STRONG.test(h));
-    return { ok: true, total: Object.keys(ifaces).length, strong: strong.length, hits: strong.concat(rest) };
+    const ids = (db && db.instanceIDs) || {};
+    strongFull.forEach((x) => { const i = ids[x.iface]; x.instances = i && typeof i === 'object' ? Object.keys(i) : []; });
+    return { ok: true, total: Object.keys(ifaces).length, strong: strong.length, hits: strong.concat(rest), strongFull };
 }
 
-module.exports = { search, CATALOG };
+/** Instance names the catalog lists for an interface ([] when none / unreadable). */
+function instances(iface, file) {
+    try {
+        const db = JSON.parse(fs.readFileSync(file || CATALOG, 'utf8'));
+        const i = db && db.instanceIDs && db.instanceIDs[iface];
+        return i && typeof i === 'object' ? Object.keys(i) : [];
+    } catch (e) { return []; }
+}
+
+module.exports = { search, instances, CATALOG };

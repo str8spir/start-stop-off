@@ -2,7 +2,7 @@
   "id": "ride_height",
   "title": "Ride Height (probe)",
   "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -38,6 +38,10 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "speed: commands only while stationary; Normal is sent once the car moves after Low / High",
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.chassis.VehicleModel": {
+      "_optional": "the level-control status the head unit receives (recorder, read-only)",
+      "StatusLevelControlSystemVehicle2_2": "rs"
     }
   },
   "screens": [
@@ -106,6 +110,56 @@
           "tworow",
           "IFACES",
           "Head unit interfaces"
+        ],
+        [
+          "button",
+          "BTN_REC",
+          "Record level-control status"
+        ],
+        [
+          "button",
+          "BTN_STOP",
+          "Stop recording"
+        ],
+        [
+          "button",
+          "BTN_SHOWREC",
+          "Show recorded (next page)"
+        ],
+        [
+          "tworow",
+          "REC",
+          "Recorder"
+        ],
+        [
+          "tworow",
+          "STRONG_1",
+          "Strong match 1"
+        ],
+        [
+          "tworow",
+          "STRONG_2",
+          "Strong match 2"
+        ],
+        [
+          "tworow",
+          "STRONG_3",
+          "Strong match 3"
+        ],
+        [
+          "tworow",
+          "STRONG_4",
+          "Strong match 4"
+        ],
+        [
+          "tworow",
+          "STRONG_5",
+          "Strong match 5"
+        ],
+        [
+          "tworow",
+          "STRONG_6",
+          "Strong match 6"
         ],
         [
           "tworow",
