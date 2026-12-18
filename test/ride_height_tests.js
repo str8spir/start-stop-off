@@ -163,6 +163,33 @@ test('height: car moving after Low sends Normal once by itself', async () => {
     assert.ok(/moving/.test(h.state().last));
 });
 
+test('height: general reject (NRC 10) -> 10 03 and once more', async () => {
+    const { link, st } = vdpWithWrite();
+    let n = 0;
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => {
+        if (sid === 0x2E && n++ === 0) { st.sent.push([t, sid].concat(d)); return [0x7F, 0x2E, 0x10]; }
+        return orig(t, sid, d);
+    };
+    const probe = new Probe({ link }); await probe.read();
+    const h = new Height({ link, probe, settings: sets(), speed: () => 0 });
+    await h.press('normal'); await h.press('normal');
+    assert.ok(st.sent.some((r) => r[1] === 0x10 && r[2] === 0x03));
+    assert.deepStrictEqual(st.writes, [[0xDC, 0x11, 0x00, 0x08]]);
+});
+
+test('catalog search finds level interfaces, skips battery / fuel levels', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: {
+        'de.bmw.infotainment.vehicle.CDS': { fields: { statusVehicleLevel: {}, statusFuelLevel: {}, statusBatteryLevel: {} }, methods: [{ name: 'ctrlLevelControl' }] },
+        'de.bmw.chassis.LevelControl': { fields: {} },
+        'de.bmw.media.Player': { fields: { volume: {} } } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).search(f);
+    assert.ok(r.ok);
+    assert.deepStrictEqual(r.hits.sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));

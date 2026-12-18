@@ -10,6 +10,7 @@ const mgu = require('./lib/runtime');
 const { Diag } = require('./lib/upstream/diag');
 const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
+const catalog = require('./catalog');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
@@ -53,6 +54,20 @@ mgu.run({
         probe.onChange(() => render());
         height.onChange(() => render());
         settings.onChange(() => render());
+        let found = null, page = 0;
+        const PAGE = 4;
+        const showCatalog = () => {
+            const n = found.hits.length;
+            const pages = Math.max(1, Math.ceil(n / PAGE));
+            const part = found.hits.slice(page * PAGE, page * PAGE + PAGE).join(' | ');
+            return ui.cells('IFACES', 0, { Text1stRow: found.ok ? n + ' matches in ' + found.total + ' interfaces, page ' + (page + 1) + '/' + pages + ' (press again for next)' : 'Catalog not readable',
+                Text2ndRow: found.ok ? (part || 'nothing about the level') : found.reason }).catch((e) => log.warn('catalog: ' + e));
+        };
+        ui.onClick('BTN_IFACES', () => {
+            if (!found) { found = catalog.search(); page = 0; found.hits.forEach((h) => log.info('catalog: ' + h)); }
+            else page = (page + 1) % Math.max(1, Math.ceil(found.hits.length / PAGE));
+            return showCatalog();
+        });
         ui.onClick('BTN_LOW', () => height.press('low').catch((e) => log.warn('low: ' + e)));
         ui.onClick('BTN_NORMAL', () => height.press('normal').catch((e) => log.warn('normal: ' + e)));
         ui.onClick('BTN_HIGH', () => height.press('high').catch((e) => log.warn('high: ' + e)));

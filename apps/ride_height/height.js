@@ -9,7 +9,8 @@
  *
  * TARGETS holds the only values a write may carry; write() refuses anything else. Nothing else is ever written
  * (no offsets/calibration DC2C-DC2F, no valve or compressor jobs DB77 / 4020, no security access 27). A write
- * refused with "not in this session" (NRC 7E / 7F) is sent once more after the extended session (10 03).
+ * refused with "not in this session" (NRC 7E / 7F) or a general reject (NRC 10, seen on the X5 45e's
+ * unit 0F1F50 in the default session) is sent once more after the extended session (10 03).
  *
  * Nothing is sent unless "Send commands" is on. Every press needs a second press within CONFIRM_MS, the unit
  * identified (its heights read), and the car stationary (speed known and <= STILL_KMH).
@@ -71,12 +72,14 @@ class Height {
         if (ALLOWED.indexOf(value) < 0) throw new Error('refused: 2E DC11 ' + value + ' is not an allowed value');
         const data = DID.concat([(value >> 8) & 0xFF, value & 0xFF]);
         let r = await this._req(0x2E, data);
-        if (!r.ok && (r.nrc === 0x7E || r.nrc === 0x7F)) {
+        if (!r.ok && (r.nrc === 0x7E || r.nrc === 0x7F || r.nrc === 0x10)) {
             const s = await this._req(0x10, [0x03]);
-            this.log.info('height: 10 03 -> ' + (s.ok ? 'ok' : s.reason));
+            this.session = '10 03 ' + (s.ok ? 'ok' : s.reason);
+            this.log.info('height: ' + this.session);
             r = await this._req(0x2E, data);
         }
         this.log.info('height: 2E DC11 ' + hex(value >> 8) + ' ' + hex(value & 0xFF) + ' -> ' + (r.ok ? 'accepted' : r.reason));
+        if (this.session) r.session = this.session;
         return r;
     }
 
@@ -107,6 +110,7 @@ class Height {
         }
         this.pending = null;
         this.busy = true;
+        this.session = null;
         this._changed();
         try {
             const r = await this.write(TARGETS[what]);
@@ -116,7 +120,8 @@ class Height {
             } else {
                 this.last = (auto ? 'Car moving: Normal ' : NAMES[what] + ' ') + 'refused: ' + r.reason
                     + (r.nrc === 0x33 ? ' (the unit wants an unlock this app does not do)' : '')
-                    + (r.nrc === 0x22 ? ' (doors closed? parked? ignition on?)' : '');
+                    + (r.nrc === 0x22 ? ' (doors closed? parked? ignition on?)' : '')
+                    + (r.session ? ' | then ' + r.session : '');
             }
             return this.state();
         } finally {

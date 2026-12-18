@@ -1,0 +1,38 @@
+'use strict';
+/**
+ * catalog.js - READ-ONLY search of the head unit's own SOME/IP interface catalog
+ * (/etc/oap/someip/someip-interfaces.json) for anything about the vehicle level / air suspension. Reads one file
+ * on the head unit; sends nothing to the car. Finds out whether the head unit itself has a level interface (the
+ * way BMW's own app or menus might ask for a level), an alternative to the diagnostic job.
+ */
+const fs = require('fs');
+
+const CATALOG = '/etc/oap/someip/someip-interfaces.json';
+const WANT = /niveau|level|height|hoehe|lcs|ehc|vdp|suspension|chassis|lift|lower|raise|einstieg|entry|loading|ladekante/i;
+const NOT = /battery|fuel|charg|volume|zoom|brightness|oil|soc|log|signal.?level|audio|sound|light|dimm|tank|noise|trust|zoomlevel|accesslevel|warnlevel|levelofdetail|dpi|wifi|bluetooth/i;
+
+function names(x) {
+    if (!x) return [];
+    if (Array.isArray(x)) return x.map((e) => e && (e.name || e)).filter((n) => typeof n === 'string');
+    if (typeof x === 'object') return Object.keys(x);
+    return [];
+}
+
+/** -> { ok, total, hits: ['Iface.member (field|method|event)', ...] } */
+function search(file) {
+    let db;
+    try { db = JSON.parse(fs.readFileSync(file || CATALOG, 'utf8')); } catch (e) { return { ok: false, reason: String(e && e.message || e), hits: [] }; }
+    const ifaces = (db && db.interfaces) || {};
+    const hits = [];
+    Object.keys(ifaces).forEach((iface) => {
+        const u = ifaces[iface] || {};
+        const short = iface.split('.').slice(-2).join('.');
+        if (WANT.test(short) && !NOT.test(short)) hits.push(iface + ' (interface)');
+        [['fields', 'field'], ['methods', 'method'], ['events', 'event'], ['broadcasts', 'event']].forEach(([k, kind]) => {
+            names(u[k]).forEach((n) => { if (WANT.test(n) && !NOT.test(n)) hits.push(short + '.' + n + ' (' + kind + ')'); });
+        });
+    });
+    return { ok: true, total: Object.keys(ifaces).length, hits };
+}
+
+module.exports = { search, CATALOG };
