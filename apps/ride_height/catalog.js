@@ -9,6 +9,8 @@ const fs = require('fs');
 
 const CATALOG = '/etc/oap/someip/someip-interfaces.json';
 const WANT = /niveau|level|height|hoehe|lcs|ehc|vdp|suspension|chassis|lift|lower|raise|einstieg|entry|loading|ladekante/i;
+// the most telling names, shown first
+const STRONG = /niveau|vehicle.?level|level.?control|levelling|leveling|ride.?height|vehicle.?height|lcs|ehc|vdp|suspension|air.?spring|luftfeder|einstieg|ladekante|easy.?load|chassis.?height|chassis.?level/i;
 const NOT = /battery|fuel|charg|volume|zoom|brightness|oil|soc|log|signal.?level|audio|sound|light|dimm|tank|noise|trust|zoomlevel|accesslevel|warnlevel|levelofdetail|dpi|wifi|bluetooth/i;
 
 function names(x) {
@@ -32,7 +34,9 @@ function search(file) {
             names(u[k]).forEach((n) => { if (WANT.test(n) && !NOT.test(n)) hits.push(short + '.' + n + ' (' + kind + ')'); });
         });
     });
-    return { ok: true, total: Object.keys(ifaces).length, hits };
+    const strong = hits.filter((h) => STRONG.test(h));
+    const rest = hits.filter((h) => !STRONG.test(h));
+    return { ok: true, total: Object.keys(ifaces).length, strong: strong.length, hits: strong.concat(rest) };
 }
 
 module.exports = { search, CATALOG };

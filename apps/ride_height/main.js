@@ -60,7 +60,7 @@ mgu.run({
             const n = found.hits.length;
             const pages = Math.max(1, Math.ceil(n / PAGE));
             const part = found.hits.slice(page * PAGE, page * PAGE + PAGE).join(' | ');
-            return ui.cells('IFACES', 0, { Text1stRow: found.ok ? n + ' matches in ' + found.total + ' interfaces, page ' + (page + 1) + '/' + pages + ' (press again for next)' : 'Catalog not readable',
+            return ui.cells('IFACES', 0, { Text1stRow: found.ok ? n + ' matches (' + found.strong + ' strong, shown first), page ' + (page + 1) + '/' + pages + ' (press again for next)' : 'Catalog not readable',
                 Text2ndRow: found.ok ? (part || 'nothing about the level') : found.reason }).catch((e) => log.warn('catalog: ' + e));
         };
         ui.onClick('BTN_IFACES', () => {

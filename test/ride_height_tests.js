@@ -187,7 +187,9 @@ test('catalog search finds level interfaces, skips battery / fuel levels', () =>
         'de.bmw.media.Player': { fields: { volume: {} } } } }));
     const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).search(f);
     assert.ok(r.ok);
-    assert.deepStrictEqual(r.hits.sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
+    assert.strictEqual(r.strong, 2);
+    assert.ok(/Level/.test(r.hits[0]));
+    assert.deepStrictEqual(r.hits.slice().sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
 });
 
 test('level from heights (X5 45e: + = lower)', () => {
