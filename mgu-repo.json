@@ -4,15 +4,21 @@
     "path": "apps/*",
     "manifest": "app.json",
     "icon": "icon.png",
-    "mguHmi": ["ID7"],
+    "mguHmi": [
+      "ID7"
+    ],
     "build": {
       "python": "scripts/mgu_build.py",
-      "args": ["--omit-sdk", "{id}"],
+      "args": [
+        "--omit-sdk",
+        "{id}"
+      ],
       "output": "dist/{id}@{version}.tgz",
       "shared": [
         "scripts/permissions.json",
         "scripts/oapgen",
-        "LICENSE"
+        "LICENSE",
+        "kit"
       ]
     }
   }
