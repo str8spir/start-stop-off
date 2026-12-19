@@ -12,6 +12,7 @@ const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
 const { Recorder } = require('./recorder');
+const { Viewer } = require('./viewer');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
@@ -84,23 +85,29 @@ mgu.run({
         ui.onClick('BTN_SHOWREC', () => { const pages = Math.max(1, Math.ceil(rec.entries.length / 3)); recPage = (recPage + 1) % pages; return showRec(); });
         showRec(); showStrong();
         // read-only: the whole definition of de.bmw.chassis.LevelControl (every member, then the data types they
-        // use, with their values), cut into short pages; one page per press
-        let lcPages = null, lcAt = -1, lcHead = '';
+        // use, with their values) as paragraphs ('# ' = heading); the list row pages it, the full-text screen draws it
+        let lcDoc = null, lcPages = null, lcAt = -1, lcHead = '';
         const LC_CHARS = 140;
-        const buildLc = () => {
+        const buildLcDoc = () => {
             const lc = catalog.inspect('de.bmw.chassis.LevelControl');
             if (!lc.ok) { lcHead = 'LevelControl: not readable'; return [lc.reason]; }
             lcHead = 'LevelControl (instance ' + (lc.instances.join(', ') || '?') + ')';
-            let text = '';
-            let refs = [];
+            const doc = [];
+            const refs = [];
             lc.members.forEach((m) => {
-                text += ' ## ' + m.name + ' (' + m.kind + '): ' + JSON.stringify(m.def);
+                doc.push('# ' + m.name + ' (' + m.kind + ')', JSON.stringify(m.def));
                 catalog.refsOf(m.def).forEach((r) => { if (refs.indexOf(r) < 0) refs.push(r); });
             });
+            if (lc.other.length) doc.push('# other keys: ' + lc.other.join(', '));
             catalog.types(refs).forEach((t) => {
-                text += ' ## TYPE ' + t.name.split('.').pop() + (t.def ? ' [' + t.path + ']: ' + JSON.stringify(t.def) : ': not found in the catalog');
+                doc.push('# TYPE ' + t.name.split('.').pop() + (t.path ? '   [' + t.path + ']' : ''), t.def ? JSON.stringify(t.def) : 'not found in the catalog');
             });
-            log.info('LevelControl full: ' + text);
+            log.info('LevelControl full: ' + doc.join(' ## '));
+            return doc;
+        };
+        const buildLc = () => {
+            if (!lcDoc) lcDoc = buildLcDoc();
+            const text = lcDoc.map((p) => (/^# /.test(p) ? ' ## ' + p.slice(2) + ': ' : p)).join('');
             const pages = [];
             for (let i = 0; i < text.length && pages.length < 200; i += LC_CHARS) pages.push(text.slice(i, i + LC_CHARS));
             return pages.length ? pages : ['no members'];
@@ -138,10 +145,84 @@ mgu.run({
         if (tick.unref) tick.unref();
         ui.onClick('BTN_READ', () => probe.read().catch((e) => log.warn('read: ' + e)));
         ui.onClick('BTN_FIND', () => probe.find().catch((e) => log.warn('find: ' + e)));
+        // the full-text screen: one big drawn picture, wrapped and paged (viewer.js); drawing only
+        const viewer = new Viewer();
+        let mode = 'lc';
+        const docs = {
+            lc: () => { if (!lcDoc) lcDoc = buildLcDoc(); return [lcHead + ' - every member and the data types it uses', lcDoc]; },
+            rec: () => {
+                const d = [];
+                rec.entries.forEach((e) => {
+                    if (!e.changes) {
+                        d.push('# +' + e.s + 's start');
+                        Object.keys(e.f).forEach((k) => d.push(k + ' = ' + e.f[k]));
+                    } else d.push('+' + e.s + 's  ' + (e.changes.join(', ') || 'same'));
+                });
+                return ['Recorder: ' + rec.note + ' (' + rec.entries.length + ' values)', d.length ? d : ['Nothing recorded yet: press Record / Stop, change the level, press it again']];
+            },
+            search: () => {
+                if (!found) { found = catalog.search(); page = 0; }
+                if (!found.ok) return ['Search: catalog not readable', [found.reason]];
+                const d = ['# Strong matches (' + found.strongFull.length + ')'];
+                found.strongFull.forEach((x) => d.push(x.iface + ' . ' + x.member + '  (' + x.kind + ')' + (x.instances.length ? '  instance ' + x.instances.join(', ') : '')));
+                d.push('# All matches (' + found.hits.length + ' of ' + found.total + ' interfaces)');
+                found.hits.forEach((h) => d.push(h));
+                return ['Head unit interfaces about the level', d];
+            },
+            raw: () => {
+                const s = probe.state();
+                const h = s.heights;
+                const lv = levelFromHeights(h);
+                const hs = height.state();
+                const d = ['Unit 0x' + hex(s.addr) + '  SGBD index ' + (s.sgbd || '?'),
+                    'Level (from the heights; + = lower): ' + (lv ? lv.name + ', average ' + lv.avg + ' mm' : '?'),
+                    'Front left / right: ' + (h ? mm(h[0]) + ' / ' + mm(h[1]) : '?'),
+                    'Rear left / right: ' + (h ? mm(h[2]) + ' / ' + mm(h[3]) : '?'),
+                    (hs.armed ? 'Armed' : 'Not armed') + ': ' + hs.last,
+                    '# Raw answers (newest first)'].concat(s.lines.length ? s.lines : ['Nothing read yet']);
+                return ['Heights and raw answers', d];
+            },
+        };
+        const viewPush = () => {
+            if (!ui.isVisible('VIEW')) return;
+            try { ui.image('VIEW_GFX', viewer.draw()); } catch (e) { log.warn('view: ' + ((e && e.stack) || e)); }
+        };
+        const viewSet = (m, last) => {
+            if (m) { if (m !== mode) viewer.page = 0; mode = m; }
+            let d;
+            try { d = docs[mode](); } catch (e) { d = ['Error', [String((e && e.stack) || e)]]; }
+            viewer.set(d[0], d[1]);
+            if (last) viewer.page = viewer.pages() - 1;
+            viewPush();
+        };
+        ui.onClick('BTN_VIEW', () => { ui.open('VIEW'); viewSet(); });
+        ui.onClick('BTN_V_LC', () => viewSet('lc'));
+        ui.onClick('BTN_V_REC', () => viewSet('rec', true));
+        ui.onClick('BTN_V_SEARCH', () => viewSet('search'));
+        ui.onClick('BTN_V_RAW', () => viewSet('raw'));
+        ui.onClick('BTN_V_NEXT', () => { viewer.next(1); viewPush(); });
+        ui.onClick('BTN_V_PREV', () => { viewer.next(-1); viewPush(); });
+        ui.onClick('BTN_V_RECORD', () => {
+            mode = 'rec';
+            return (rec.on ? rec.stop() : rec.start()).then(() => viewSet('rec', true)).catch((e) => log.warn('rec: ' + e));
+        });
+        rec.onChange(() => { if (mode === 'rec') viewSet(null, true); });
+        probe.onChange(() => { if (mode === 'raw') viewSet(); });
+        let viewTimer = null;
+        ui.onVisible((name, shown) => {
+            if (name !== 'VIEW') return;
+            if (viewTimer) { clearInterval(viewTimer); viewTimer = null; }
+            if (shown) {
+                if (typeof ui.imageInvalidate === 'function') ui.imageInvalidate();
+                viewSet();
+                viewTimer = setInterval(() => { if (mode === 'raw' && probe.state().heights) probe.live().catch(() => {}); }, 2000);
+                if (viewTimer.unref) viewTimer.unref();
+            }
+        });
         await render();
         const first = () => { if (link.available) probe.read().catch((e) => log.warn('read: ' + e)); };
         link.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
+        ctx.stop = () => { clearInterval(tick); if (viewTimer) clearInterval(viewTimer); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
     },
 });

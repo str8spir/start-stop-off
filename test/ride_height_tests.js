@@ -232,6 +232,19 @@ test('types follows dataRefs to their definitions', () => {
     assert.ok(t[1].def.enum);
 });
 
+test('viewer wraps long text and pages it', () => {
+    const { Viewer, LINES } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'viewer'));
+    const v = new Viewer();
+    const long = JSON.stringify({ dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } }).repeat(20);
+    v.set('t', ['# head', long]);
+    assert.ok(v.lines.length > LINES, 'wrapped into many lines');
+    assert.strictEqual(v.lines.map((l) => l.t).join('').replace(/^head/, ''), long, 'nothing lost when wrapping');
+    assert.ok(v.pages() >= 2);
+    v.next(-1); assert.strictEqual(v.page, v.pages() - 1);
+    const png = v.draw().png();
+    assert.ok(png.length > 1000 && png.slice(1, 4).toString() === 'PNG');
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -272,6 +285,13 @@ test('built app in hu_mock: screen fills without errors', async () => {
     assert.ok(/Not armed/.test(cells.LAST.Text2ndRow), JSON.stringify(cells.LAST));
     hu.ui.comp('BTN_READ').emit('action', {});
     await new Promise((r) => setTimeout(r, 30));
+    // full-text screen: opens, draws a picture for every view, pages
+    const images = [];
+    hu.ui.image = (name, cv) => { images.push([name, cv.w || (cv.cv && cv.cv.w) || 0]); return Promise.resolve(); };
+    ['BTN_VIEW', 'BTN_V_NEXT', 'BTN_V_PREV', 'BTN_V_SEARCH', 'BTN_V_REC', 'BTN_V_RAW', 'BTN_V_LC'].forEach((b) => hu.ui.comp(b).emit('action', {}));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(errors.length, 0, errors.join('; '));
+    assert.ok(images.length >= 7 && images.every((x) => x[0] === 'VIEW_GFX'), JSON.stringify(images));
     if (hu.ctx.stop) hu.ctx.stop();
 });
 

@@ -2,7 +2,7 @@
   "id": "ride_height",
   "title": "Ride Height (probe)",
   "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -10,7 +10,7 @@
     "Ride Height (probe) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
     "",
     "Bundled runtime dependencies retain their upstream licenses:",
-    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js, lib/canvas.js, lib/fonts.js, bmw_font.js, latin_auto.pack: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
     "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
   ],
   "repoTitle": "GitHub Repository",
@@ -75,6 +75,11 @@
           "tworow",
           "LAST",
           "Last result"
+        ],
+        [
+          "button",
+          "BTN_VIEW",
+          "Full-text screen (LevelControl, recording, search)"
         ],
         [
           "button",
@@ -179,6 +184,41 @@
       ],
       "settings": [
         "armed"
+      ]
+    },
+    {
+      "name": "VIEW",
+      "kind": "canvas",
+      "title": "Ride Height: full text",
+      "buttons": [
+        [
+          "BTN_V_LC",
+          "LevelControl"
+        ],
+        [
+          "BTN_V_REC",
+          "Recording"
+        ],
+        [
+          "BTN_V_RECORD",
+          "Record / Stop"
+        ],
+        [
+          "BTN_V_SEARCH",
+          "Search"
+        ],
+        [
+          "BTN_V_RAW",
+          "Heights & raw"
+        ],
+        [
+          "BTN_V_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_V_NEXT",
+          "Next page"
+        ]
       ]
     }
   ],
