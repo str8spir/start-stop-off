@@ -5,7 +5,7 @@
  *
  *   status(cv, t, x, y, w, h, o)    a panel with a big state line: o = { title, state, color, sub, badge }
  *   tiles(cv, t, x, y, w, h, list)  a panel of label / value tiles side by side: list = [{ label, value, color }]
- *   actions(cv, t, x, y, w, h, list) a row of equal buttons: list = [{ label, run, key, primary, color, busy }]
+ *   actions(cv, t, x, y, w, h, list) a row of equal buttons: list = [{ label, run, key, primary, color, busy, confirm }]
  *                                   (touch and the iDrive knob both reach them: cv.target, display.js)
  *   note(cv, t, x, y, w, text, color)  one line of small text, cut to fit
  *   W, H, TOP, BOTTOM               the page's size (1600 x 520) and the room under the header
@@ -56,7 +56,7 @@ function tiles(cv, t, x, y, w, h, list) {
 function actions(cv, t, x, y, w, h, list) {
     const items = list.filter(Boolean), n = Math.max(1, items.length), gap = 16, bw = (w - gap * (n - 1)) / n;
     items.forEach((b, i) => {
-        G.button(cv, t, x + i * (bw + gap), y, bw, h, b.label, b.run, { key: b.key || b.label, primary: !!b.primary, color: b.color ? colour(t, b.color) : null, busy: !!b.busy });
+        G.button(cv, t, x + i * (bw + gap), y, bw, h, b.label, b.run, { key: b.key || b.label, primary: !!b.primary, color: b.color ? colour(t, b.color) : null, busy: !!b.busy, confirm: !!b.confirm });
     });
 }
 
