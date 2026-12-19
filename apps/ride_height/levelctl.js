@@ -3,7 +3,7 @@
  * levelctl.js - ask the car for a ride-height level the way the head unit itself can: the SOME/IP interface
  * de.bmw.chassis.LevelControl (instance 1) in the head unit's own catalog. No diagnostic job.
  *
- *   controlLevelChange (getter + setter)  { targetLevelLevelChange: TargetLevelLevelChange }
+ *   controlLevelChange (setter; its getter has id 0, which the app manager treats as no getter, so it is write-only here)  { targetLevelLevelChange: TargetLevelLevelChange }
  *       KEIN_NIVEAUWECHSEL 0 (no change), NIVEAUWECHSEL_NACH_NORMALNIVEAU 1, NIVEAUWECHSEL_NACH_N1..N4 2..5
  *   conditionLevelChange (getter + notifier) { conditionLevelChange: UInt8, reasonPreventionLevelChange: UInt16 }
  *       whether a change is possible now and, if not, why (raw numbers; meaning still to be learned)
@@ -66,6 +66,11 @@ class LevelCtl {
 
     /** Read controlLevelChange (what was last asked for). */
     read() {
+        // controlLevelChange cannot be read (getter id 0): show what this app last asked for instead
+        return Promise.resolve();
+    }
+
+    _readUnused() {
         const p = this.sub && this.sub.proxy;
         if (!p || typeof p.getValue !== 'function') return Promise.resolve();
         return Promise.resolve(p.getValue('controlLevelChange', 3000)).then((v) => { this.control = v; this._changed(); })
@@ -116,6 +121,7 @@ class LevelCtl {
         this._changed();
         try {
             await this.send(what);
+            this.control = TARGETS[what];
             this.held = (what === 'normal' || what === 'none') ? null : what;
             this.last = (auto ? 'Car moving: asked for Normal by itself. ' : '') + 'Asked for ' + NAMES[what] + ': accepted by the head unit. Watch the heights';
         } catch (e) {

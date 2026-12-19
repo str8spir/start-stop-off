@@ -541,7 +541,7 @@ def fit_to_unit(manifest, spec, catalog=None):
                 f = fields.get(n)
                 if not isinstance(f, dict) or not isinstance(mode, str):
                     continue
-                left = ''.join(c for c in mode if {'r': 'getter', 's': 'notifier', 'w': 'setter'}.get(c, '') in f or c not in 'rsw')
+                left = ''.join(c for c in mode if c not in 'rsw' or (isinstance(f.get({'r': 'getter', 's': 'notifier', 'w': 'setter'}[c]), dict) and f[{'r': 'getter', 's': 'notifier', 'w': 'setter'}[c]].get('id')))  # MainApp treats {id: 0} as missing
                 if left != mode:
                     gone.append('%s (%s)' % (n, ''.join(c for c in mode if c not in left)))
                     if left:
