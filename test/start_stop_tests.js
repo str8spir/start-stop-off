@@ -265,38 +265,18 @@ test('keep the engine running: switched on during a drive starts at once', async
 });
 
 test('built app (drawn screen, kit hu-stub): page draws, buttons send nothing while not armed', async () => {
-    const fs = require('fs');
-    const os = require('os');
-    const stage = path.join(__dirname, '..', 'dist', 'start_stop');
-    if (!fs.existsSync(stage)) throw new Error('build first: python3 scripts/mgu_build.py --stub-sdk start_stop');
-    const kitDir = path.join(stage, 'source', 'javascript', 'kit');
-    // every text the page draws, from the kit's recorder (the same module the app loads)
-    const { Recorder } = require(path.join(kitDir, 'record'));
-    let drawn = [];
-    const text = Recorder.prototype.text;
-    Recorder.prototype.text = function (s) { drawn.push(String(s)); return text.apply(this, arguments); };
-    const { headUnit } = require(path.join(__dirname, '..', 'kit', 'tools', 'hu-stub.js'));
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'start-stop-hu-'));
-    const errors = [];
-    const log = { info: () => {}, warn: () => {}, error: (...a) => errors.push(a.join(' ')), debug: () => {} };
-    const hu = headUnit(stage, { dataDir, fresh: true, log, image: () => {} });
-    hu.start();
-    await new Promise((r) => setTimeout(r, 200));
-    const frame = async () => { drawn = []; await hu.loopFn(); return drawn.join(' | '); };
+    const { kitPage } = require(path.join(__dirname, 'kit_page.js'));
+    const p = await kitPage('start_stop');
     try {
-        assert.strictEqual(errors.length, 0, errors.join('; '));
-        assert.strictEqual(hu.settings.get('armed'), false, 'ships disarmed');
-        let page = await frame();
-        assert.ok(/Unknown: press Read status/.test(page), page);
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+        assert.strictEqual(p.hu.settings.get('armed'), false, 'ships disarmed');
+        let page = await p.frame();
+        assert.ok(/Unknown: press Read status/.test(page) && /Not armed/.test(page), page);
+        await p.press('BTN_OFF');
+        page = await p.frame();
         assert.ok(/Not armed/.test(page), page);
-        await hu.handlers.BTN_OFF({});
-        await new Promise((r) => setTimeout(r, 30));
-        page = await frame();
-        assert.ok(/Not armed/.test(page), page);
-        assert.ok(['BTN_OFF', 'BTN_NORMAL', 'BTN_READ'].every((b) => typeof hu.handlers[b] === 'function'), 'bar buttons wired (software path)');
-    } finally {
-        Recorder.prototype.text = text;
-    }
+        assert.ok(['BTN_OFF', 'BTN_NORMAL', 'BTN_READ'].every((b) => typeof p.hu.handlers[b] === 'function'), 'bar buttons wired (software path)');
+    } finally { p.done(); }
 });
 
 (async () => {

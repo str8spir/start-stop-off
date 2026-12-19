@@ -2,7 +2,7 @@
   "id": "display_bright",
   "title": "Display Brightness",
   "description": "Keeps the head-unit screen from dimming too far by day behind tinted windows: Day boost raises the dark end of the screen's dimming curve (BMW's 2E 4010, in RAM only, back at every restart), off by default, Auto follows the car's day / night signal. Also shows the cluster light sensor, the screen's own sensor and the curve, live",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -10,7 +10,8 @@
     "Display Brightness - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
     "",
     "Bundled runtime dependencies retain their upstream licenses:",
-    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- kit/ (the drawn screens, settings and controller: cauliflowermossgrape/idrive7-apps kit runtime): MIT License (see kit/LICENSE)",
+    "- kit/ours/: GPL-3.0 (str8spir/start-stop-off)",
     "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
   ],
   "repoTitle": "GitHub Repository",
@@ -47,64 +48,25 @@
   "screens": [
     {
       "name": "MAIN",
-      "kind": "menu",
+      "kind": "canvas",
       "title": "Display Brightness",
-      "repoLink": true,
-      "items": [
+      "buttons": [
         [
-          "tworow",
-          "BOOST",
-          "Day boost"
-        ],
-        [
-          "tworow",
-          "UNIT",
-          "Unit"
-        ],
-        [
-          "tworow",
-          "CLUSTER",
-          "Cluster light sensor"
-        ],
-        [
-          "tworow",
-          "SCREEN",
-          "Screen light sensor"
-        ],
-        [
-          "tworow",
-          "USER",
-          "Dimmer wheel / offset"
-        ],
-        [
-          "tworow",
-          "DAYNIGHT",
-          "Day / night"
-        ],
-        [
-          "tworow",
-          "CURVE",
-          "Dimming curve"
-        ],
-        [
-          "button",
           "BTN_READ",
           "Read again"
         ],
         [
-          "button",
           "BTN_FIND",
-          "Find the screen (ask every unit)"
+          "Find the screen"
         ],
         [
-          "tworow",
-          "LOG",
-          "Raw answers"
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
         ]
-      ],
-      "settings": [
-        "mode",
-        "dayLevel"
       ]
     }
   ],
@@ -168,7 +130,64 @@
           "100 %"
         ]
       ]
+    },
+    {
+      "key": "theme",
+      "label": "Colour theme",
+      "type": "choice",
+      "default": "m_tricolour",
+      "options": [
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ]
+    },
+    {
+      "key": "layout",
+      "label": "Screen layout",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Full screen"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ]
+    },
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU 60 fps (default)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
     }
   ],
-  "config": {}
+  "config": {},
+  "runtime": "kit"
 }

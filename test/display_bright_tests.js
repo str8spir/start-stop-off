@@ -87,29 +87,20 @@ test('live reads only 4024 and 400A', async () => {
     assert.deepStrictEqual(st.sent.map((r) => r.slice(2).map((x) => x.toString(16).padStart(2, '0')).join('')), ['4024', '400a']);
 });
 
-test('built app in hu_mock: screen fills without errors', async () => {
-    const fs = require('fs');
-    const os = require('os');
-    const stage = path.join(__dirname, '..', 'dist', 'display_bright');
-    if (!fs.existsSync(stage)) throw new Error('build first: python3 scripts/mgu_build.py --stub-sdk display_bright');
-    const { headUnit } = require(path.join(__dirname, 'hu_mock.js'));
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'display-bright-hu-'));
-    const errors = [];
-    const cells = {};
-    const log = { info: () => {}, warn: () => {}, error: (...a) => errors.push(a.join(' ')), debug: () => {} };
-    const hu = headUnit(stage, { live: true, dataDir, log });
-    const orig = hu.ui.cells;
-    hu.ui.cells = (name, row, obj) => { cells[name] = obj; return orig(name, row, obj); };
-    hu.start();
-    await new Promise((r) => setTimeout(r, 150));
-    assert.strictEqual(errors.length, 0, errors.join('; '));
-    assert.ok(cells.UNIT && /0x63/.test(cells.UNIT.Text1stRow), JSON.stringify(cells.UNIT));
-    assert.ok(cells.BOOST && /Off/.test(cells.BOOST.Text1stRow), JSON.stringify(cells.BOOST));
-    assert.strictEqual(hu.settings.get('mode'), 'off', 'ships off');
-    ['CLUSTER', 'SCREEN', 'USER', 'DAYNIGHT', 'CURVE', 'LOG'].forEach((k) => assert.ok(cells[k], k));
-    hu.ui.comp('BTN_READ').emit('action', {});
-    await new Promise((r) => setTimeout(r, 30));
-    if (hu.ctx.stop) hu.ctx.stop();
+test('built app (drawn screen, kit hu-stub): page draws without errors, boost ships off', async () => {
+    const { kitPage } = require(path.join(__dirname, 'kit_page.js'));
+    const p = await kitPage('display_bright');
+    try {
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+        assert.strictEqual(p.hu.settings.get('mode'), 'off', 'ships off');
+        let page = await p.frame();
+        assert.ok(/Car's own curve/.test(page) && /Boost off/.test(page), page);
+        ['Cluster light sensor', 'Screen light sensor', 'Day / night', 'Day level 50 %'].forEach((k) => assert.ok(page.toLowerCase().indexOf(k.toLowerCase()) >= 0, k + ' in ' + page));
+        await p.press('BTN_READ');
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/Raw answers \(newest first\)/.test(page), page);
+    } finally { p.done(); }
 });
 
 // ---- Day boost (boost.js) ----
