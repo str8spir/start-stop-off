@@ -205,6 +205,17 @@ test('recorder keeps changes only, stops cleanly', async () => {
     assert.ok(/2 values/.test(r.note));
 });
 
+test('inspect lists every member of an interface', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { conditionLevelChange: { notifier: {} } }, methods: [{ name: 'requestLevel', in: [{ name: 'level', type: 'uint8' }] }] } },
+        instanceIDs: { 'de.bmw.chassis.LevelControl': { 1: 1 } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).inspect('de.bmw.chassis.LevelControl', f);
+    assert.ok(r.ok);
+    assert.deepStrictEqual(r.members.map((m) => m.name), ['conditionLevelChange', 'requestLevel']);
+    assert.deepStrictEqual(r.instances, ['1']);
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));

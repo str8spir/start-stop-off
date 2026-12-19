@@ -50,6 +50,24 @@ function search(file) {
     return { ok: true, total: Object.keys(ifaces).length, strong: strong.length, hits: strong.concat(rest), strongFull };
 }
 
+/** Every member of one interface with its full definition (for reading on screen), or { ok:false }. */
+function inspect(iface, file) {
+    let db;
+    try { db = JSON.parse(fs.readFileSync(file || CATALOG, 'utf8')); } catch (e) { return { ok: false, reason: String(e && e.message || e), members: [] }; }
+    const u = db && db.interfaces && db.interfaces[iface];
+    if (!u) return { ok: false, reason: iface + ' is not in the catalog', members: [] };
+    const members = [];
+    ['fields', 'methods', 'events', 'broadcasts'].forEach((k) => {
+        const part = u[k];
+        if (!part) return;
+        if (Array.isArray(part)) part.forEach((e) => members.push({ kind: k, name: (e && e.name) || String(e), def: e }));
+        else Object.keys(part).forEach((n) => members.push({ kind: k, name: n, def: part[n] }));
+    });
+    const other = Object.keys(u).filter((k) => ['fields', 'methods', 'events', 'broadcasts'].indexOf(k) < 0);
+    const ids = db.instanceIDs && db.instanceIDs[iface];
+    return { ok: true, iface, members, other, instances: ids && typeof ids === 'object' ? Object.keys(ids) : [] };
+}
+
 /** Instance names the catalog lists for an interface ([] when none / unreadable). */
 function instances(iface, file) {
     try {
@@ -59,4 +77,4 @@ function instances(iface, file) {
     } catch (e) { return []; }
 }
 
-module.exports = { search, instances, CATALOG };
+module.exports = { search, inspect, instances, CATALOG };
