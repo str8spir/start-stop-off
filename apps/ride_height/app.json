@@ -1,0 +1,120 @@
+{
+  "id": "ride_height",
+  "title": "Ride Height (probe)",
+  "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
+  "version": "0.2.0",
+  "autostart": false,
+  "license": "GPL-3.0-only",
+  "vendor": "str8spir",
+  "bundleNotices": [
+    "Ride Height (probe) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/str8spir/start-stop-off",
+  "loggingId": "OA7G",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car's state: nothing is sent once the car is locked and left",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the diagnostic link to the air suspension unit (22 reads, 2E DC11, 10 03)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "speed: commands only while stationary; Normal is sent once the car moves after Low / High",
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Ride Height (probe)",
+      "repoLink": true,
+      "items": [
+        [
+          "tworow",
+          "UNIT",
+          "Unit"
+        ],
+        [
+          "tworow",
+          "LEVEL",
+          "Level"
+        ],
+        [
+          "tworow",
+          "FRONT",
+          "Front"
+        ],
+        [
+          "tworow",
+          "REAR",
+          "Rear"
+        ],
+        [
+          "tworow",
+          "LAST",
+          "Last result"
+        ],
+        [
+          "button",
+          "BTN_LOW",
+          "Low"
+        ],
+        [
+          "button",
+          "BTN_NORMAL",
+          "Normal"
+        ],
+        [
+          "button",
+          "BTN_HIGH",
+          "High"
+        ],
+        [
+          "button",
+          "BTN_READ",
+          "Read again"
+        ],
+        [
+          "button",
+          "BTN_FIND",
+          "Find the unit (ask every unit)"
+        ],
+        [
+          "tworow",
+          "LOG",
+          "Raw answers"
+        ]
+      ],
+      "settings": [
+        "armed"
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "armed",
+      "label": "Send commands (off: nothing is sent)",
+      "type": "bool",
+      "default": false
+    }
+  ],
+  "config": {}
+}

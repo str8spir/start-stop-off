@@ -15,3 +15,7 @@ jobs:
           python-version: '3.12'
       - run: python3 scripts/mgu_build.py --stub-sdk start_stop
       - run: node test/start_stop_tests.js
+      - run: python3 scripts/mgu_build.py --stub-sdk ride_height
+      - run: node test/ride_height_tests.js
+      - run: python3 scripts/mgu_build.py --stub-sdk display_bright
+      - run: node test/display_bright_tests.js

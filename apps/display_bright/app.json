@@ -1,0 +1,174 @@
+{
+  "id": "display_bright",
+  "title": "Display Brightness",
+  "description": "Keeps the head-unit screen from dimming too far by day behind tinted windows: Day boost raises the dark end of the screen's dimming curve (BMW's 2E 4010, in RAM only, back at every restart), off by default, Auto follows the car's day / night signal. Also shows the cluster light sensor, the screen's own sensor and the curve, live",
+  "version": "0.2.0",
+  "autostart": true,
+  "license": "GPL-3.0-only",
+  "vendor": "str8spir",
+  "bundleNotices": [
+    "Display Brightness - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/str8spir/start-stop-off",
+  "loggingId": "OA7D",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car's state: nothing is sent once the car is locked and left",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the diagnostic link to the head unit's screen (22 reads; 2E 4010 for Day boost, RAM only) and the cluster (22 F150)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's own day / night signal: Auto boosts by day only",
+      "statusDayNightChangeOver": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the light status (low beam on?)",
+      "statusLightStatus": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Display Brightness",
+      "repoLink": true,
+      "items": [
+        [
+          "tworow",
+          "BOOST",
+          "Day boost"
+        ],
+        [
+          "tworow",
+          "UNIT",
+          "Unit"
+        ],
+        [
+          "tworow",
+          "CLUSTER",
+          "Cluster light sensor"
+        ],
+        [
+          "tworow",
+          "SCREEN",
+          "Screen light sensor"
+        ],
+        [
+          "tworow",
+          "USER",
+          "Dimmer wheel / offset"
+        ],
+        [
+          "tworow",
+          "DAYNIGHT",
+          "Day / night"
+        ],
+        [
+          "tworow",
+          "CURVE",
+          "Dimming curve"
+        ],
+        [
+          "button",
+          "BTN_READ",
+          "Read again"
+        ],
+        [
+          "button",
+          "BTN_FIND",
+          "Find the screen (ask every unit)"
+        ],
+        [
+          "tworow",
+          "LOG",
+          "Raw answers"
+        ]
+      ],
+      "settings": [
+        "mode",
+        "dayLevel"
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "mode",
+      "label": "Day boost",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off (the car's own)"
+        ],
+        [
+          "auto",
+          "Auto (by day)"
+        ],
+        [
+          "always",
+          "Always"
+        ]
+      ]
+    },
+    {
+      "key": "dayLevel",
+      "label": "Day level (lowest screen brightness by day)",
+      "type": "choice",
+      "default": "50",
+      "options": [
+        [
+          "20",
+          "20 %"
+        ],
+        [
+          "30",
+          "30 %"
+        ],
+        [
+          "40",
+          "40 %"
+        ],
+        [
+          "50",
+          "50 %"
+        ],
+        [
+          "60",
+          "60 %"
+        ],
+        [
+          "70",
+          "70 %"
+        ],
+        [
+          "80",
+          "80 %"
+        ],
+        [
+          "100",
+          "100 %"
+        ]
+      ]
+    }
+  ],
+  "config": {}
+}
