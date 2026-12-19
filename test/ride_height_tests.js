@@ -217,6 +217,21 @@ test('inspect lists every member of an interface', () => {
     assert.deepStrictEqual(r.instances, ['1']);
 });
 
+test('types follows dataRefs to their definitions', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { controlLevelChange: { dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } } } } },
+        dataTypes: { 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper': { members: [{ name: 'target', dataRef: 'de.bmw.chassistypes.ChassisTypes.Level' }] },
+            'de.bmw.chassistypes.ChassisTypes.Level': { enum: { LOW: 1, NORMAL: 2 } } } }));
+    const cat = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog'));
+    const m = cat.inspect('de.bmw.chassis.LevelControl', f).members[0];
+    const refs = cat.refsOf(m.def);
+    assert.deepStrictEqual(refs, ['de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper']);
+    const t = cat.types(refs, f);
+    assert.deepStrictEqual(t.map((x) => x.name.split('.').pop()), ['ControlLevelChangeWrapper', 'Level']);
+    assert.ok(t[1].def.enum);
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));

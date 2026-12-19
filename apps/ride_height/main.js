@@ -83,22 +83,34 @@ mgu.run({
         ui.onClick('BTN_STOP', () => rec.stop().catch((e) => log.warn('rec stop: ' + e)));
         ui.onClick('BTN_SHOWREC', () => { const pages = Math.max(1, Math.ceil(rec.entries.length / 3)); recPage = (recPage + 1) % pages; return showRec(); });
         showRec(); showStrong();
-        // read-only: one member of de.bmw.chassis.LevelControl per press, with its whole definition
-        let lc = null, lcAt = -1;
-        const showLc = () => {
-            if (!lc.ok) return ui.cells('LC', 0, { Text1stRow: 'LevelControl: not readable', Text2ndRow: lc.reason });
-            const n = lc.members.length;
-            const m = lc.members[lcAt];
-            let def;
-            try { def = JSON.stringify(m ? m.def : {}); } catch (e) { def = String(m && m.def); }
-            if (def && def.length > 600) def = def.slice(0, 600) + '...';
-            return ui.cells('LC', 0, {
-                Text1stRow: 'LevelControl ' + (lcAt + 1) + '/' + n + ': ' + (m ? m.name + ' (' + m.kind + ')' : '-') + ' | instance ' + (lc.instances.join(', ') || '?'),
-                Text2ndRow: m ? def : 'no members' }).catch((e) => log.warn('lc: ' + e));
+        // read-only: the whole definition of de.bmw.chassis.LevelControl (every member, then the data types they
+        // use, with their values), cut into short pages; one page per press
+        let lcPages = null, lcAt = -1, lcHead = '';
+        const LC_CHARS = 140;
+        const buildLc = () => {
+            const lc = catalog.inspect('de.bmw.chassis.LevelControl');
+            if (!lc.ok) { lcHead = 'LevelControl: not readable'; return [lc.reason]; }
+            lcHead = 'LevelControl (instance ' + (lc.instances.join(', ') || '?') + ')';
+            let text = '';
+            let refs = [];
+            lc.members.forEach((m) => {
+                text += ' ## ' + m.name + ' (' + m.kind + '): ' + JSON.stringify(m.def);
+                catalog.refsOf(m.def).forEach((r) => { if (refs.indexOf(r) < 0) refs.push(r); });
+            });
+            catalog.types(refs).forEach((t) => {
+                text += ' ## TYPE ' + t.name.split('.').pop() + (t.def ? ' [' + t.path + ']: ' + JSON.stringify(t.def) : ': not found in the catalog');
+            });
+            log.info('LevelControl full: ' + text);
+            const pages = [];
+            for (let i = 0; i < text.length && pages.length < 200; i += LC_CHARS) pages.push(text.slice(i, i + LC_CHARS));
+            return pages.length ? pages : ['no members'];
         };
+        const showLc = () => ui.cells('LC', 0, {
+            Text1stRow: lcHead + ' page ' + (lcAt + 1) + '/' + lcPages.length + ' (press again for next)',
+            Text2ndRow: lcPages[lcAt] }).catch((e) => log.warn('lc: ' + e));
         ui.onClick('BTN_LC', () => {
-            if (!lc) { lc = catalog.inspect('de.bmw.chassis.LevelControl'); (lc.members || []).forEach((m) => log.info('LevelControl ' + m.kind + ' ' + m.name + ' ' + JSON.stringify(m.def))); }
-            lcAt = lc.members && lc.members.length ? (lcAt + 1) % lc.members.length : 0;
+            if (!lcPages) lcPages = buildLc();
+            lcAt = (lcAt + 1) % lcPages.length;
             return showLc();
         });
         const PAGE = 4;

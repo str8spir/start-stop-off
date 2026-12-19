@@ -2,7 +2,7 @@
   "id": "ride_height",
   "title": "Ride Height (probe)",
   "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -104,7 +104,7 @@
         [
           "button",
           "BTN_LC",
-          "Show LevelControl (next member)"
+          "Show LevelControl in full (next page)"
         ],
         [
           "tworow",

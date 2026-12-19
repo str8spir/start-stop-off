@@ -77,4 +77,52 @@ function instances(iface, file) {
     } catch (e) { return []; }
 }
 
-module.exports = { search, inspect, instances, CATALOG };
+/**
+ * Find the definitions of data types by name anywhere in the catalog (e.g. the "dataRef" of a field, like
+ * de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper), and follow the dataRefs inside them, so the screen
+ * can show what values a field holds (struct members, enum values). Read-only. -> [{ name, path, def }]
+ */
+function types(refs, file, max) {
+    let db;
+    try { db = JSON.parse(fs.readFileSync(file || CATALOG, 'utf8')); } catch (e) { return []; }
+    const out = [];
+    const seen = {};
+    const queue = refs.slice();
+    max = max || 8;
+    const find = (name) => {
+        const last = name.split('.').pop();
+        const hits = [];
+        const walk = (o, path, depth) => {
+            if (!o || typeof o !== 'object' || depth > 7 || hits.length >= 2) return;
+            Object.keys(o).forEach((k) => {
+                if (hits.length >= 2) return;
+                const v = o[k];
+                if ((k === name || k === last) && v && typeof v === 'object' && path.indexOf('interfaces') !== 0) hits.push({ path: path ? path + '/' + k : k, def: v });
+                else walk(v, path ? path + '/' + k : k, depth + 1);
+            });
+        };
+        walk(db, '', 0);
+        return hits;
+    };
+    while (queue.length && out.length < max) {
+        const name = queue.shift();
+        if (seen[name]) continue;
+        seen[name] = true;
+        const hits = find(name);
+        if (!hits.length) { out.push({ name, path: '', def: null }); continue; }
+        hits.forEach((h) => {
+            out.push({ name, path: h.path, def: h.def });
+            JSON.stringify(h.def).replace(/"dataRef"\s*:\s*"([^"]+)"/g, (m, r) => { if (!seen[r]) queue.push(r); return m; });
+        });
+    }
+    return out;
+}
+
+/** All dataRef names inside a definition. */
+function refsOf(def) {
+    const r = [];
+    try { JSON.stringify(def).replace(/"dataRef"\s*:\s*"([^"]+)"/g, (m, n) => { if (r.indexOf(n) < 0) r.push(n); return m; }); } catch (e) { /* ignore */ }
+    return r;
+}
+
+module.exports = { search, inspect, instances, types, refsOf, CATALOG };
