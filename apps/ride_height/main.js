@@ -13,6 +13,7 @@ const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
 const { Recorder } = require('./recorder');
 const { Viewer } = require('./viewer');
+const { LevelCtl, NAMES: LV_NAMES } = require('./levelctl');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
@@ -25,12 +26,14 @@ mgu.run({
         const probe = new Probe({ link, log });
         let speed;
         const height = new Height({ link, probe, settings, log, speed: () => speed });
+        const lvl = new LevelCtl({ signals, settings, log, speed: () => speed }).start();
         let speedSub = null;
         Promise.resolve(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
             statusCarSpeed2: (v) => {
                 const raw = v && v.speedVehicleCentreOfGravity;
                 speed = typeof raw === 'number' && raw !== 65535 ? raw * 0.015625 : undefined;
                 height.speedNow(speed);
+                lvl.speedNow(speed);
             },
         }, log)).then((s) => { speedSub = s; }).catch((e) => log.warn('speed: ' + e));
 
@@ -39,10 +42,14 @@ mgu.run({
             const h = s.heights;
             const lv = levelFromHeights(h);
             const hs = height.state();
+            const ls = lvl.state();
             const sens = s.sensors ? ' | sensors ' + s.sensors.join(' / ') : '';
             return Promise.all([
                 ui.cells('UNIT', 0, { Text1stRow: 'Unit 0x' + hex(s.addr), Text2ndRow: s.busy ? 'Reading...' : ('SGBD index ' + (s.sgbd || '?')) }),
                 ui.cells('LEVEL', 0, { Text1stRow: 'Level (from the heights; + = lower)', Text2ndRow: lv ? lv.name + ', average ' + lv.avg + ' mm' : '?' }),
+                ui.cells('LVL', 0, { Text1stRow: 'Head unit level control: ' + (ls.available ? 'ready' : 'not connected yet') + ' | allowed? ' + ls.condition + ' | last asked ' + ls.control,
+                    Text2ndRow: ls.last + (ls.held ? ' | holding ' + LV_NAMES[ls.held] + ' (Normal is asked for once the car moves)' : '') }),
+                ...['normal', 'n1', 'n2', 'n3', 'n4', 'none'].map((k) => ui.text('BTN_LV_' + k.toUpperCase(), ls.pending === k ? 'Press again: ' + LV_NAMES[k] : (k === 'none' ? 'Ask for no change (cancel)' : 'Ask for ' + LV_NAMES[k]))),
                 ui.cells('LAST', 0, { Text1stRow: hs.armed ? 'Armed: Low / Normal / High send commands' : 'Not armed: buttons send nothing', Text2ndRow: hs.last + (hs.held ? ' | holding ' + hs.held + ' (Normal is sent once the car moves)' : '') }),
                 ui.text('BTN_LOW', hs.pending === 'low' ? 'Press again: Low' : 'Low (2E DC11 0002)'),
                 ui.text('BTN_NORMAL', hs.pending === 'normal' ? 'Press again: Normal' : 'Normal (2E DC11 0008)'),
@@ -55,6 +62,8 @@ mgu.run({
         let live = false;
         probe.onChange(() => render());
         height.onChange(() => render());
+        lvl.onChange(() => render());
+        ['normal', 'n1', 'n2', 'n3', 'n4', 'none'].forEach((k) => ui.onClick('BTN_LV_' + k.toUpperCase(), () => lvl.press(k).catch((e) => log.warn('level ' + k + ': ' + e))));
         settings.onChange(() => render());
         let found = null, page = 0;
         // strong matches, one per row, with their full interface name
@@ -179,6 +188,10 @@ mgu.run({
                     'Front left / right: ' + (h ? mm(h[0]) + ' / ' + mm(h[1]) : '?'),
                     'Rear left / right: ' + (h ? mm(h[2]) + ' / ' + mm(h[3]) : '?'),
                     (hs.armed ? 'Armed' : 'Not armed') + ': ' + hs.last,
+                    '# Level control through the head unit (LevelControl)',
+                    'Connected: ' + (lvl.state().available ? 'yes' : 'no') + '   allowed? ' + lvl.state().condition,
+                    'Last asked (controlLevelChange): ' + lvl.state().control,
+                    lvl.state().last,
                     '# Raw answers (newest first)'].concat(s.lines.length ? s.lines : ['Nothing read yet']);
                 return ['Heights and raw answers', d];
             },
@@ -208,6 +221,7 @@ mgu.run({
         });
         rec.onChange(() => { if (mode === 'rec') viewSet(null, true); });
         probe.onChange(() => { if (mode === 'raw') viewSet(); });
+        lvl.onChange(() => { if (mode === 'raw') viewSet(); });
         let viewTimer = null;
         ui.onVisible((name, shown) => {
             if (name !== 'VIEW') return;
@@ -223,6 +237,6 @@ mgu.run({
         const first = () => { if (link.available) probe.read().catch((e) => log.warn('read: ' + e)); };
         link.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); if (viewTimer) clearInterval(viewTimer); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
+        ctx.stop = () => { clearInterval(tick); lvl.stop(); if (viewTimer) clearInterval(viewTimer); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
     },
 });

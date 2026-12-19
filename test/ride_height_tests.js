@@ -245,6 +245,31 @@ test('viewer wraps long text and pages it', () => {
     assert.ok(png.length > 1000 && png.slice(1, 4).toString() === 'PNG');
 });
 
+test('LevelControl: disarmed sends nothing; armed needs stationary + second press; auto Normal on moving', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    const sent = [];
+    let armed = false, speed = 0, t = 0;
+    const proxy = { getValue: async () => ({ targetLevelLevelChange: 1 }) };
+    const signals = { watch: async () => ({ proxy, available: true }), set: async (p, f, v) => { assert.strictEqual(p, proxy); sent.push([f, v]); } };
+    const lc = new LevelCtl({ signals, settings: { get: () => armed }, speed: () => speed, now: () => t, log: { info() {}, warn() {} } }).start();
+    await new Promise((r) => setTimeout(r, 5));
+    await lc.press('n1'); await lc.press('n1');
+    assert.strictEqual(sent.length, 0); assert.ok(/Not armed/.test(lc.last));
+    armed = true; speed = 20;
+    await lc.press('n1'); assert.ok(/stationary/.test(lc.last)); assert.strictEqual(sent.length, 0);
+    speed = 0;
+    await lc.press('n1'); assert.strictEqual(sent.length, 0, 'first press only asks to confirm');
+    t = 7000; await lc.press('n1'); assert.strictEqual(sent.length, 0, 'too late: confirm again');
+    t = 8000; await lc.press('n1');
+    assert.deepStrictEqual(sent, [['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_N1' }]]);
+    assert.strictEqual(lc.held, 'n1');
+    lc.speedNow(30);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepStrictEqual(sent[1], ['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_NORMALNIVEAU' }]);
+    assert.strictEqual(lc.held, null);
+    await assert.rejects(lc.press('n9'));
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -288,7 +313,7 @@ test('built app in hu_mock: screen fills without errors', async () => {
     // full-text screen: opens, draws a picture for every view, pages
     const images = [];
     hu.ui.image = (name, cv) => { images.push([name, cv.w || (cv.cv && cv.cv.w) || 0]); return Promise.resolve(); };
-    ['BTN_VIEW', 'BTN_V_NEXT', 'BTN_V_PREV', 'BTN_V_SEARCH', 'BTN_V_REC', 'BTN_V_RAW', 'BTN_V_LC'].forEach((b) => hu.ui.comp(b).emit('action', {}));
+    ['BTN_LV_N1', 'BTN_LV_N1', 'BTN_VIEW', 'BTN_V_NEXT', 'BTN_V_PREV', 'BTN_V_SEARCH', 'BTN_V_REC', 'BTN_V_RAW', 'BTN_V_LC'].forEach((b) => hu.ui.comp(b).emit('action', {}));
     await new Promise((r) => setTimeout(r, 50));
     assert.strictEqual(errors.length, 0, errors.join('; '));
     assert.ok(images.length >= 7 && images.every((x) => x[0] === 'VIEW_GFX'), JSON.stringify(images));
