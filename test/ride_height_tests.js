@@ -163,6 +163,113 @@ test('height: car moving after Low sends Normal once by itself', async () => {
     assert.ok(/moving/.test(h.state().last));
 });
 
+test('height: general reject (NRC 10) -> 10 03 and once more', async () => {
+    const { link, st } = vdpWithWrite();
+    let n = 0;
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => {
+        if (sid === 0x2E && n++ === 0) { st.sent.push([t, sid].concat(d)); return [0x7F, 0x2E, 0x10]; }
+        return orig(t, sid, d);
+    };
+    const probe = new Probe({ link }); await probe.read();
+    const h = new Height({ link, probe, settings: sets(), speed: () => 0 });
+    await h.press('normal'); await h.press('normal');
+    assert.ok(st.sent.some((r) => r[1] === 0x10 && r[2] === 0x03));
+    assert.deepStrictEqual(st.writes, [[0xDC, 0x11, 0x00, 0x08]]);
+});
+
+test('catalog search finds level interfaces, skips battery / fuel levels', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: {
+        'de.bmw.infotainment.vehicle.CDS': { fields: { statusVehicleLevel: {}, statusFuelLevel: {}, statusBatteryLevel: {} }, methods: [{ name: 'ctrlLevelControl' }] },
+        'de.bmw.chassis.LevelControl': { fields: {} },
+        'de.bmw.media.Player': { fields: { volume: {} } } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).search(f);
+    assert.ok(r.ok);
+    assert.strictEqual(r.strong, 3);
+    assert.ok(/Level/.test(r.hits[0]));
+    assert.deepStrictEqual(r.hits.slice().sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
+});
+
+test('recorder keeps changes only, stops cleanly', async () => {
+    const { Recorder } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'recorder'));
+    let h = null, shut = 0;
+    const signals = { async watch(iface, inst, handlers) { assert.strictEqual(iface, 'de.bmw.chassis.VehicleModel'); h = handlers.StatusLevelControlSystemVehicle2_2; return { shutdown: async () => { shut++; } }; } };
+    const r = new Recorder({ signals, instances: () => ['1'] });
+    await r.start();
+    h({ level: 3 }); h({ level: 3 }); h({ level: 2 });
+    assert.strictEqual(r.entries.length, 2);
+    assert.deepStrictEqual(r.entries[1].changes, ['level 3->2']);
+    await r.stop();
+    assert.strictEqual(shut, 1);
+    assert.ok(/2 values/.test(r.note));
+});
+
+test('inspect lists every member of an interface', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { conditionLevelChange: { notifier: {} } }, methods: [{ name: 'requestLevel', in: [{ name: 'level', type: 'uint8' }] }] } },
+        instanceIDs: { 'de.bmw.chassis.LevelControl': { 1: 1 } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).inspect('de.bmw.chassis.LevelControl', f);
+    assert.ok(r.ok);
+    assert.deepStrictEqual(r.members.map((m) => m.name), ['conditionLevelChange', 'requestLevel']);
+    assert.deepStrictEqual(r.instances, ['1']);
+});
+
+test('types follows dataRefs to their definitions', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { controlLevelChange: { dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } } } } },
+        dataTypes: { 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper': { members: [{ name: 'target', dataRef: 'de.bmw.chassistypes.ChassisTypes.Level' }] },
+            'de.bmw.chassistypes.ChassisTypes.Level': { enum: { LOW: 1, NORMAL: 2 } } } }));
+    const cat = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog'));
+    const m = cat.inspect('de.bmw.chassis.LevelControl', f).members[0];
+    const refs = cat.refsOf(m.def);
+    assert.deepStrictEqual(refs, ['de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper']);
+    const t = cat.types(refs, f);
+    assert.deepStrictEqual(t.map((x) => x.name.split('.').pop()), ['ControlLevelChangeWrapper', 'Level']);
+    assert.ok(t[1].def.enum);
+});
+
+test('viewer wraps long text and pages it', () => {
+    const { Viewer, LINES } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'viewer'));
+    const v = new Viewer();
+    const long = JSON.stringify({ dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } }).repeat(20);
+    v.set('t', ['# head', long]);
+    assert.ok(v.lines.length > LINES, 'wrapped into many lines');
+    assert.strictEqual(v.lines.map((l) => l.t).join('').replace(/^head/, ''), long, 'nothing lost when wrapping');
+    assert.ok(v.pages() >= 2);
+    v.next(-1); assert.strictEqual(v.page, v.pages() - 1);
+    const png = v.draw().png();
+    assert.ok(png.length > 1000 && png.slice(1, 4).toString() === 'PNG');
+});
+
+test('LevelControl: disarmed sends nothing; armed needs stationary + second press; auto Normal on moving', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    const sent = [];
+    let armed = false, speed = 0, t = 0;
+    const proxy = { getValue: async () => ({ targetLevelLevelChange: 1 }) };
+    const signals = { watch: async () => ({ proxy, available: true }), set: async (p, f, v) => { assert.strictEqual(p, proxy); sent.push([f, v]); } };
+    const lc = new LevelCtl({ signals, settings: { get: () => armed }, speed: () => speed, now: () => t, log: { info() {}, warn() {} } }).start();
+    await new Promise((r) => setTimeout(r, 5));
+    await lc.press('n1'); await lc.press('n1');
+    assert.strictEqual(sent.length, 0); assert.ok(/Not armed/.test(lc.last));
+    armed = true; speed = 20;
+    await lc.press('n1'); assert.ok(/stationary/.test(lc.last)); assert.strictEqual(sent.length, 0);
+    speed = 0;
+    await lc.press('n1'); assert.strictEqual(sent.length, 0, 'first press only asks to confirm');
+    t = 7000; await lc.press('n1'); assert.strictEqual(sent.length, 0, 'too late: confirm again');
+    t = 8000; await lc.press('n1');
+    assert.deepStrictEqual(sent, [['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_N1' }]]);
+    assert.strictEqual(lc.held, 'n1');
+    lc.speedNow(30);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepStrictEqual(sent[1], ['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_NORMALNIVEAU' }]);
+    assert.strictEqual(lc.held, null);
+    await assert.rejects(lc.press('n9'));
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -203,6 +310,13 @@ test('built app in hu_mock: screen fills without errors', async () => {
     assert.ok(/Not armed/.test(cells.LAST.Text2ndRow), JSON.stringify(cells.LAST));
     hu.ui.comp('BTN_READ').emit('action', {});
     await new Promise((r) => setTimeout(r, 30));
+    // full-text screen: opens, draws a picture for every view, pages
+    const images = [];
+    hu.ui.image = (name, cv) => { images.push([name, cv.w || (cv.cv && cv.cv.w) || 0]); return Promise.resolve(); };
+    ['BTN_LV_N1', 'BTN_LV_N1', 'BTN_VIEW', 'BTN_V_NEXT', 'BTN_V_PREV', 'BTN_V_SEARCH', 'BTN_V_REC', 'BTN_V_RAW', 'BTN_V_LC'].forEach((b) => hu.ui.comp(b).emit('action', {}));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(errors.length, 0, errors.join('; '));
+    assert.ok(images.length >= 7 && images.every((x) => x[0] === 'VIEW_GFX'), JSON.stringify(images));
     if (hu.ctx.stop) hu.ctx.stop();
 });
 

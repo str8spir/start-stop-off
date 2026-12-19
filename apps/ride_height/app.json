@@ -1,8 +1,8 @@
 {
   "id": "ride_height",
   "title": "Ride Height (probe)",
-  "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Low / Normal / High send BMW's own height job (2E DC11), only while stationary, with a second press. Ships disarmed: nothing is written until you switch on Send commands",
-  "version": "0.2.0",
+  "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Ask for a level (Normal, N1-N4) through the head unit's own LevelControl interface, only while stationary, with a second press. Ships disarmed: nothing is sent until you switch on Send commands",
+  "version": "0.4.1",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -10,7 +10,7 @@
     "Ride Height (probe) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
     "",
     "Bundled runtime dependencies retain their upstream licenses:",
-    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js, lib/canvas.js, lib/fonts.js, bmw_font.js, latin_auto.pack: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
     "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
   ],
   "repoTitle": "GitHub Repository",
@@ -38,6 +38,15 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "speed: commands only while stationary; Normal is sent once the car moves after Low / High",
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.chassis.VehicleModel": {
+      "_optional": "the level-control status the head unit receives (recorder, read-only)",
+      "StatusLevelControlSystemVehicle2_2": "s"
+    },
+    "de.bmw.chassis.LevelControl": {
+      "_optional": "ask for a ride-height level the way the head unit can (controlLevelChange) and whether a change is possible (conditionLevelChange)",
+      "conditionLevelChange": "rs",
+      "controlLevelChange": "w"
     }
   },
   "screens": [
@@ -73,6 +82,46 @@
           "Last result"
         ],
         [
+          "tworow",
+          "LVL",
+          "Level through the head unit (LevelControl)"
+        ],
+        [
+          "button",
+          "BTN_LV_NORMAL",
+          "Ask for Normal"
+        ],
+        [
+          "button",
+          "BTN_LV_N1",
+          "Ask for N1"
+        ],
+        [
+          "button",
+          "BTN_LV_N2",
+          "Ask for N2"
+        ],
+        [
+          "button",
+          "BTN_LV_N3",
+          "Ask for N3"
+        ],
+        [
+          "button",
+          "BTN_LV_N4",
+          "Ask for N4"
+        ],
+        [
+          "button",
+          "BTN_LV_NONE",
+          "Ask for no change (cancel)"
+        ],
+        [
+          "button",
+          "BTN_VIEW",
+          "Full-text screen (LevelControl, recording, search)"
+        ],
+        [
           "button",
           "BTN_LOW",
           "Low"
@@ -98,6 +147,76 @@
           "Find the unit (ask every unit)"
         ],
         [
+          "button",
+          "BTN_LC",
+          "Show LevelControl in full (next page)"
+        ],
+        [
+          "tworow",
+          "LC",
+          "LevelControl"
+        ],
+        [
+          "button",
+          "BTN_IFACES",
+          "Search the head unit's interfaces for level"
+        ],
+        [
+          "tworow",
+          "IFACES",
+          "Head unit interfaces"
+        ],
+        [
+          "button",
+          "BTN_REC",
+          "Record level-control status"
+        ],
+        [
+          "button",
+          "BTN_STOP",
+          "Stop recording"
+        ],
+        [
+          "button",
+          "BTN_SHOWREC",
+          "Show recorded (next page)"
+        ],
+        [
+          "tworow",
+          "REC",
+          "Recorder"
+        ],
+        [
+          "tworow",
+          "STRONG_1",
+          "Strong match 1"
+        ],
+        [
+          "tworow",
+          "STRONG_2",
+          "Strong match 2"
+        ],
+        [
+          "tworow",
+          "STRONG_3",
+          "Strong match 3"
+        ],
+        [
+          "tworow",
+          "STRONG_4",
+          "Strong match 4"
+        ],
+        [
+          "tworow",
+          "STRONG_5",
+          "Strong match 5"
+        ],
+        [
+          "tworow",
+          "STRONG_6",
+          "Strong match 6"
+        ],
+        [
           "tworow",
           "LOG",
           "Raw answers"
@@ -105,6 +224,41 @@
       ],
       "settings": [
         "armed"
+      ]
+    },
+    {
+      "name": "VIEW",
+      "kind": "canvas",
+      "title": "Ride Height: full text",
+      "buttons": [
+        [
+          "BTN_V_LC",
+          "LevelControl"
+        ],
+        [
+          "BTN_V_REC",
+          "Recording"
+        ],
+        [
+          "BTN_V_RECORD",
+          "Record / Stop"
+        ],
+        [
+          "BTN_V_SEARCH",
+          "Search"
+        ],
+        [
+          "BTN_V_RAW",
+          "Heights & raw"
+        ],
+        [
+          "BTN_V_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_V_NEXT",
+          "Next page"
+        ]
       ]
     }
   ],
