@@ -1,10 +1,45 @@
-# Start/Stop Off
+# start-stop-off
 
-An app for BMW iDrive 7 (MGU) head units, installed from the [MGU Store](https://github.com/robertnisipeanu/mgu-store). It switches the engine's **auto start/stop (MSA) off with one press**, and back
-to normal with another, without having to be in Sport. It ships **disarmed**: nothing is sent to the car until
-you switch on **Send commands** in its settings.
+Three small apps for the BMW iDrive 7 head unit (MGU), installed from the
+[MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for and tested on an X5 xDrive45e (G05).
 
-## What it sends
+![Our apps](docs/images/our-apps.png)
+
+| | App | What it does | Latest |
+|---|---|---|---|
+| <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.0](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.0) |
+| <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
+| <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
+
+All three use the same drawn screen as M Vitals and Redline, ship **disarmed** (nothing is sent to the car until you
+switch on **Send commands**) and have **Stop all** in their settings. Our other apps:
+[Maps on cluster (fast)](https://github.com/str8spir/fast-maps-cluster) and
+[Cluster+ (tuned) and HUD ramp](https://github.com/str8spir/cluster-plus-tuned).
+
+- [Install](#install)
+- [Start/Stop Off](#startstop-off) · [Ride Height](#ride-height) · [Display Brightness](#display-brightness)
+- [The drawn screen](#the-drawn-screen) · [Build and release](#build-and-release) · [Credits and licence](#credits-and-licence)
+
+## Install
+
+The car needs root SSH ([cauliflowermossgrape/idrive7-8-ssh-root](https://github.com/cauliflowermossgrape/idrive7-8-ssh-root))
+and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
+
+1. In the Store, add a source: **GitHub**, `str8spir/start-stop-off`, channel **Releases**.
+2. Install the apps you want. They start with the head unit; open them from the apps menu.
+3. Each one starts disarmed: open its **Settings** tab and switch on **Send commands** when you're ready.
+
+Use at your own risk: these apps send diagnostic requests to the car's control units.
+
+## Start/Stop Off
+
+![Start/Stop Off 0.3.0](docs/images/start-stop-0.3.0.png)
+
+Switches the engine's **auto start/stop (MSA) off with one press**, and back to normal with another, without having
+to be in Sport. **Switch start/stop off at every start** (setting, off by default) does it once per drive, a few
+seconds after the car is ready to drive. Pressing Back to normal stops it until the next drive.
+
+### What it sends
 
 BMW's own engine-unit job **MSA2_DEAK** (DME, diagnostic address `0x12`, DID `0x5F8E`), from BMW's SGBD for the
 B38 / B48 / B58 engine units (`dme_bx8`, `dme_bx80`–`82`), over the head unit's own diagnostic link (the same
@@ -27,7 +62,7 @@ it needs a second press within 6 s. Back to normal works at any speed. If the un
 **Switch start/stop off at every start** (setting, off by default): once per drive, a few seconds after the car is
 ready to drive, it reads `5F8E` and sends Off if it is normal. Pressing Back to normal stops it until the next drive.
 
-## Plug-in hybrids (X5 xDrive45e, 330e ...)
+### Plug-in hybrids (X5 xDrive45e, 330e ...)
 
 There is no start/stop button on these cars, and the engine stopping is mostly the **hybrid system** choosing to
 drive on electricity, not classic start/stop. So `5F8E` may keep the engine running at a stop once it is already
@@ -40,7 +75,7 @@ the same request as cauliflowermossgrape's eDrive "Battery Control at every star
 - **Battery Control mode**: keeps the engine running far more (it charges the high-voltage battery).
 - **Hybrid mode**: the car's default, to go back.
 
-## Keep the engine running (also in P)
+### Keep the engine running (also in P)
 
 Setting **Keep the engine running (also in P)**: *Off* (start/stop only, the default), *Battery Control mode* or
 *Sport mode*. With the app armed, at every drive (a few seconds after the car is ready to drive) it switches
@@ -58,7 +93,7 @@ What to expect on the 45e:
 - **No setting can stop the car's own safety shutdowns**, such as switching off when you open the driver's door
   without the seat belt fastened. The app does not touch those.
 
-## Testing it parked (first time)
+### Testing it parked (first time)
 
 1. Ready to drive, in P, parking brake on. Open the app: **Read status** should show *Normal* and a DME index.
    If it says *Not available*, the engine unit has no `5F8E` and nothing will ever be written.
@@ -71,43 +106,28 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
-## The screen (0.3.0)
+## Ride Height
 
-![Start/Stop Off 0.3.0](docs/images/start-stop-0.3.0.png)
+![Ride Height 0.5.0](docs/images/ride-height-0.5.0.png)
 
-The screen is drawn, as in M Vitals and Redline. The status, the car's engine, driving mode, speed and engine unit,
-and the buttons are all on one page. Touch a button, or turn the iDrive controller onto it and press. **Settings**
-is the tab at the top: a drawn list with switches and short value lists, Stop all and the settings history.
+Talks to the air suspension through the head unit's own level control (`de.bmw.chassis.LevelControl`, the way the
+car's menu does) and reads the air suspension unit (VDP, 0x76) for the four corner heights, live (22 DC05: mm from
+Normal, + = lower).
 
-![Settings](docs/images/start-stop-settings-0.3.0.png)
+- **Level buttons 1 to 5**: 1 Loading, 2 Sport, 3 Normal, 4 Raised, 5 Off-road, plus Cancel. In the car, 1 (lowest)
+  and 3 (Normal) are confirmed; 2, 4 and 5 still need a check.
+- Guards: disarmed until **Send commands** is on, only while stationary (3 km/h or less), a second press within 6 s,
+  and Normal by itself once the car moves after another level. **Keep clear of the wheels while the car moves.**
+- **Full text** tab: everything the app reads, in pages, plus a recorder, so one photo shows a whole page.
 
-- It is drawn by the Store's renderer (mgu-render), or by the GPU renderer that M Vitals installs. Without one, the page
-  shows as a picture in the head unit's own screen, with Start/stop off, Back to normal and Read status in BMW's
-  button bar under it.
-- The controller is held directly when the controller gate (`mgu-inputgate`, installed with M Vitals) is there.
-- **Stop all** in Settings (shared by every kit app) disarms the app: the driving mode goes back as Back to
-  normal does, and nothing more is sent until it is switched off.
-- Settings → **Renderer → Software** is the fallback if the drawn page ever misbehaves.
+Identifiers from BMW's VDP_G11 SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd);
+the unit's address from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
 
-The drawing engine is the [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), shared by
-all our apps: see [kit/UPSTREAM.md](kit/UPSTREAM.md).
+## Display Brightness
 
-## Ride Height: the air suspension level
+![Display Brightness 0.3.0](docs/images/display-bright-0.3.0.png)
 
-A second app in this repo, **Ride Height** (`apps/ride_height`), talks to the air suspension unit (VDP, 0x76). It
-shows the unit's variant (22 F150) and the four corner heights live (22 DC05: mm from Normal, + = lower; on an
-X5 45e about +40 at the lowest level, 0 at Normal, -20 one step up), with the level worked out from them.
-
-From 0.2.0, **Low / Normal / High** send BMW's own job STEUERN_EHC_VEHICLE_HEIGHT (2E DC11 0002 / 0008 / 0010).
-Nothing else is written. It ships disarmed (Settings, **Send commands**), needs the car stationary and a second
-press, and sends Normal by itself once the car moves after Low or High. **Keep clear of the wheels while the
-car moves.** Identifiers from BMW's VDP_G11 SGBD via
-[emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); address from
-[idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
-
-## Display Brightness: screens too dim behind tinted windows
-
-A third app, **Display Brightness** (`apps/display_bright`), is for cars whose screens dim too much by day behind
+For cars whose screens dim too much by day behind
 smoked windows. The head-unit screen takes its brightness from the cluster's light sensor (DSTN_LCD_LUM), which
 the tint fools. **Day boost** (off by default; Auto = by day from the car's own day / night signal, or Always)
 raises the dark end of the screen's dimming curve to a chosen **Day level** with BMW's own job
@@ -120,24 +140,37 @@ blocks 3000 / 3005, a scan of 40xx / D5xx / 30xx / DAxx-DBxx at 0x60, and a watc
 The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
 DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
 
-## Install
+## The drawn screen
 
-The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
-In the Store: add a source, GitHub, `str8spir/start-stop-off`, channel **Releases**, and install **Start/Stop Off**.
-It starts with the head unit (for "off at every start"); open it from the apps menu.
+Every app here draws its own screen, like M Vitals and Redline: status, live values and buttons on one page, with
+**Settings** as a tab at the top (switches, short value lists, Stop all, settings history).
+
+![Settings](docs/images/start-stop-settings-0.3.0.png)
+
+- It is drawn by the Store's renderer (mgu-render), or by the GPU renderer that M Vitals installs. Without one, the
+  page shows as a picture in the head unit's own screen, with the main buttons in BMW's button bar under it.
+- The controller is held directly when the controller gate (`mgu-inputgate`, installed with M Vitals) is there.
+- Settings → **Renderer → Software** is the fallback if the drawn page ever misbehaves.
+
+The drawing engine is the [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), shared by
+all our apps: see [kit/UPSTREAM.md](kit/UPSTREAM.md).
 
 ## Build and release
 
 ```sh
 python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<version>.tgz)
-node test/start_stop_tests.js                         # tests
+node test/start_stop_tests.js                         # tests (also ride_height_tests.js, display_bright_tests.js)
 node kit/tools/emu.js start_stop                      # see the screen on a PC: http://localhost:8077
 ```
 
 To release: bump `version` in `apps/<app>/app.json`, add the notes (`docs/releases/<version>.md` for start_stop,
-`docs/releases/<app>/<version>.md` for the others), push, then run the **Release** workflow (Actions → Release →
-Run workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`. Ride Height: `ride_height`,
-`node test/ride_height_tests.js`. Display Brightness: `display_bright`, `node test/display_bright_tests.js`.
+`docs/releases/<app>/<version>.md` for the others, in the shape of
+[docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)), push, then run the **Release** workflow (Actions → Release → Run
+workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`.
+
+App icons: the SVG sources are in [docs/icons](docs/icons) (140x140, white line glyph, one accent colour from the
+[design language](https://github.com/str8spir/cluster-plus-tuned/blob/main/docs/DESIGN_LANGUAGE.md)); each app's
+`icon.png` is rendered from them.
 
 ## Credits and licence
 
