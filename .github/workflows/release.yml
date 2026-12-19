@@ -1,6 +1,12 @@
 name: Release
 on:
   workflow_dispatch:
+    inputs:
+      app:
+        description: App to release
+        type: choice
+        default: start_stop
+        options: [start_stop, ride_height, display_bright]
 permissions:
   contents: write
 jobs:
@@ -15,19 +21,23 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build and test
+        env:
+          APP: ${{ inputs.app || 'start_stop' }}
         run: |
-          python3 scripts/mgu_build.py --stub-sdk start_stop
-          node test/start_stop_tests.js
+          python3 scripts/mgu_build.py --stub-sdk "$APP"
+          node "test/${APP}_tests.js"
           rm -rf dist
-          python3 scripts/mgu_build.py --omit-sdk start_stop
+          python3 scripts/mgu_build.py --omit-sdk "$APP"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app || 'start_stop' }}
         run: |
-          VER=$(node -p "require('./apps/start_stop/app.json').version")
-          TAG="start_stop@${VER}"
+          VER=$(node -p "require('./apps/${APP}/app.json').version")
+          TITLE=$(node -p "require('./apps/${APP}/app.json').title")
+          TAG="${APP}@${VER}"
           gh release delete "$TAG" --yes --cleanup-tag || true
           BLOB="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}"
-          NOTES="docs/releases/${VER}.md"
-          if [ -f "$NOTES" ]; then sed -e "s#](docs/#](${BLOB}/docs/#g" "$NOTES" > /tmp/notes.md; else echo "Start/Stop Off ${VER}. See the README." > /tmp/notes.md; fi
-          gh release create "$TAG" "dist/start_stop@${VER}.tgz" --target "$GITHUB_SHA" --title "Start/Stop Off ${VER}" --notes-file /tmp/notes.md
+          NOTES="docs/releases/${VER}.md"; [ "$APP" = start_stop ] || NOTES="docs/releases/${APP}/${VER}.md"
+          if [ -f "$NOTES" ]; then sed -e "s#](docs/#](${BLOB}/docs/#g" "$NOTES" > /tmp/notes.md; else echo "${TITLE} ${VER}. See the README." > /tmp/notes.md; fi
+          gh release create "$TAG" "dist/${APP}@${VER}.tgz" --target "$GITHUB_SHA" --title "${TITLE} ${VER}" --notes-file /tmp/notes.md

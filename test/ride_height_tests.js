@@ -1,0 +1,323 @@
+'use strict';
+/**
+ * test/ride_height_tests.js - Ride Height (probe): only 0x22 reads go out, and the answers are decoded.
+ * Run: node test/ride_height_tests.js
+ */
+const assert = require('assert');
+const path = require('path');
+const { Height, levelFromHeights, ALLOWED } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'height'));
+const { Probe, decodeHeights, decodeLevel, READ_ONLY_SID } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'probe'));
+
+const fl = (x) => { const b = Buffer.alloc(4); b.writeFloatBE(x, 0); return Array.from(b); };
+function fakeVdp(addr) {
+    const st = { sent: [], functional: [] };
+    const answer = (target, data) => {
+        if (target !== addr) return null;
+        const d = (data[0] << 8) | data[1];
+        if (d === 0xF150) return [0x62, 0xF1, 0x50, 0x00, 0x1B, 0x07];
+        if (d === 0xD8EC) return [0x62, 0xD8, 0xEC, 0x00, 0x08];
+        if (d === 0xDC05) return [0x62, 0xDC, 0x05].concat(fl(0.412), fl(0.414), fl(0.431), fl(0.429));
+        if (d === 0xDC06) return [0x62, 0xDC, 0x06, 0, 0, 0, 0, 0, 0, 0, 0];
+        return [0x7F, 0x22, 0x31];
+    };
+    const link = {
+        available: true,
+        async physical(target, sid, data) { st.sent.push([target, sid].concat(data)); return answer(target, data); },
+        async functional(sid, data) {
+            st.functional.push([sid].concat(data));
+            return new Map([[0x12, [0x7F, 0x22, 0x31]], [addr, answer(addr, data)]]);
+        },
+    };
+    return { link, st };
+}
+
+const tests = [];
+const test = (n, f) => tests.push({ n, f });
+
+test('read at 0x76: variant, level, heights, sensors', async () => {
+    const { link, st } = fakeVdp(0x76);
+    const s = await new Probe({ link }).read();
+    assert.strictEqual(s.sgbd, '001B07');
+    assert.strictEqual(s.level.name, 'standard');
+    assert.deepStrictEqual(s.heights, [412, 414, 431, 429]);
+    assert.deepStrictEqual(s.sensors, ['OK', 'OK', 'OK', 'OK']);
+    assert.ok(st.sent.every((r) => r[1] === READ_ONLY_SID), 'only 0x22 goes out');
+});
+
+test('find moves to the unit that answers D8EC', async () => {
+    const { link, st } = fakeVdp(0x2B);
+    const p = new Probe({ link });
+    const s = await p.find();
+    assert.strictEqual(s.addr, 0x2B);
+    assert.strictEqual(s.level.name, 'standard');
+    assert.ok(st.functional.every((r) => r[0] === 0x22));
+    assert.ok(st.sent.every((r) => r[1] === 0x22));
+});
+
+test('no unit at 0x76: reasons shown, nothing decoded', async () => {
+    const { link } = fakeVdp(0x99);
+    const s = await new Probe({ link }).read();
+    assert.strictEqual(s.level, null);
+    assert.ok(s.lines.some((l) => /no answer/.test(l)));
+});
+
+test('send() refuses anything but a 2-byte read', async () => {
+    const { link } = fakeVdp(0x76);
+    const p = new Probe({ link });
+    await assert.rejects(() => p.send(0x76, [0xDC, 0x11, 0x00, 0x02]));
+    const src = require('fs').readFileSync(path.join(__dirname, '..', 'apps', 'ride_height', 'probe.js'), 'utf8');
+    assert.ok(!/0x2E|0x31,|0x2F/.test(src.replace(/^\s*\*.*$/gm, '')), 'no write service in the code');
+});
+
+test('level refused: the reason is kept for the screen; live() reads only', async () => {
+    const { link, st } = fakeVdp(0x76);
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => (d[0] === 0xD8 ? (st.sent.push([t, sid].concat(d)), [0x7F, 0x22, 0x31]) : orig(t, sid, d));
+    const p = new Probe({ link });
+    await p.read();
+    assert.strictEqual(p.state().levelNote, 'refused: not on this unit');
+    const s = await p.live();
+    assert.deepStrictEqual(s.heights, [412, 414, 431, 429]);
+    assert.ok(s.liveAt > 0);
+    assert.ok(st.sent.every((r) => r[1] === 0x22));
+});
+
+function vdpWithWrite(opts) {
+    const o = opts || {};
+    const { link, st } = fakeVdp(0x76);
+    st.session = 1; st.writes = [];
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => {
+        if (sid === 0x22) return orig(t, sid, d);
+        st.sent.push([t, sid].concat(d));
+        if (sid === 0x10) { st.session = d[0]; return [0x50, d[0]]; }
+        if (sid === 0x2E) {
+            if (o.nrc) return [0x7F, 0x2E, o.nrc];
+            if (o.needSession && st.session !== 3) return [0x7F, 0x2E, 0x7F];
+            st.writes.push(d.slice()); return [0x6E, 0xDC, 0x11];
+        }
+        return [0x7F, sid, 0x11];
+    };
+    return { link, st };
+}
+const sets = (v) => { const x = Object.assign({ armed: true }, v); return { get: (k) => x[k], set: (k, y) => { x[k] = y; } }; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('height: needs armed, heights read, stationary and a second press', async () => {
+    const { link, st } = vdpWithWrite();
+    const probe = new Probe({ link });
+    let speed = 0;
+    const h = new Height({ link, probe, settings: sets({ armed: false }), speed: () => speed });
+    await h.press('low'); await h.press('low');
+    assert.ok(/Not armed/.test(h.state().last));
+    h.settings = sets();
+    await h.press('low');
+    assert.ok(/Read the heights/.test(h.state().last));
+    await probe.read();
+    speed = 20; await h.press('low'); assert.ok(/stationary/.test(h.state().last));
+    speed = undefined; await h.press('low'); assert.ok(/Speed unknown/.test(h.state().last));
+    speed = 0;
+    await h.press('low');
+    assert.strictEqual(st.writes.length, 0, 'first press sends nothing');
+    assert.ok(/again/.test(h.state().last));
+    await h.press('low');
+    assert.deepStrictEqual(st.writes, [[0xDC, 0x11, 0x00, 0x02]]);
+    assert.strictEqual(h.state().held, 'low');
+});
+
+test('height: only the three DC11 values, never anything else written', async () => {
+    const { link } = vdpWithWrite();
+    const h = new Height({ link, probe: new Probe({ link }), settings: sets() });
+    await assert.rejects(() => h.write(0x0004));
+    await assert.rejects(() => h.write(0x0020));
+    assert.deepStrictEqual(ALLOWED, [0x0002, 0x0008, 0x0010]);
+    const src = require('fs').readFileSync(path.join(__dirname, '..', 'apps', 'ride_height', 'height.js'), 'utf8').replace(/^\s*\*.*$/gm, '');
+    assert.ok(!/0x27|0x31,|0x2F|0xDC, 0x2|0xDB|0x40, 0x20/.test(src), 'no other job in the code');
+});
+
+test('height: 7F -> 10 03 then once more; NRC 22 explained', async () => {
+    const a = vdpWithWrite({ needSession: true });
+    const pa = new Probe({ link: a.link }); await pa.read();
+    const h = new Height({ link: a.link, probe: pa, settings: sets(), speed: () => 0 });
+    await h.press('high'); await h.press('high');
+    assert.deepStrictEqual(a.st.writes, [[0xDC, 0x11, 0x00, 0x10]]);
+    const b = vdpWithWrite({ nrc: 0x22 });
+    const pb = new Probe({ link: b.link }); await pb.read();
+    const h2 = new Height({ link: b.link, probe: pb, settings: sets(), speed: () => 0 });
+    await h2.press('low'); await h2.press('low');
+    assert.ok(/conditions not correct.*doors/.test(h2.state().last), h2.state().last);
+    assert.strictEqual(h2.state().held, null);
+});
+
+test('height: car moving after Low sends Normal once by itself', async () => {
+    const { link, st } = vdpWithWrite();
+    const probe = new Probe({ link }); await probe.read();
+    const h = new Height({ link, probe, settings: sets(), speed: () => 0 });
+    await h.press('low'); await h.press('low');
+    h.speedNow(5); await wait(5);
+    assert.strictEqual(st.writes.length, 1);
+    h.speedNow(25); await wait(5);
+    h.speedNow(30); await wait(5);
+    assert.deepStrictEqual(st.writes[1], [0xDC, 0x11, 0x00, 0x08]);
+    assert.strictEqual(st.writes.length, 2);
+    assert.ok(/moving/.test(h.state().last));
+});
+
+test('height: general reject (NRC 10) -> 10 03 and once more', async () => {
+    const { link, st } = vdpWithWrite();
+    let n = 0;
+    const orig = link.physical;
+    link.physical = async (t, sid, d) => {
+        if (sid === 0x2E && n++ === 0) { st.sent.push([t, sid].concat(d)); return [0x7F, 0x2E, 0x10]; }
+        return orig(t, sid, d);
+    };
+    const probe = new Probe({ link }); await probe.read();
+    const h = new Height({ link, probe, settings: sets(), speed: () => 0 });
+    await h.press('normal'); await h.press('normal');
+    assert.ok(st.sent.some((r) => r[1] === 0x10 && r[2] === 0x03));
+    assert.deepStrictEqual(st.writes, [[0xDC, 0x11, 0x00, 0x08]]);
+});
+
+test('catalog search finds level interfaces, skips battery / fuel levels', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: {
+        'de.bmw.infotainment.vehicle.CDS': { fields: { statusVehicleLevel: {}, statusFuelLevel: {}, statusBatteryLevel: {} }, methods: [{ name: 'ctrlLevelControl' }] },
+        'de.bmw.chassis.LevelControl': { fields: {} },
+        'de.bmw.media.Player': { fields: { volume: {} } } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).search(f);
+    assert.ok(r.ok);
+    assert.strictEqual(r.strong, 3);
+    assert.ok(/Level/.test(r.hits[0]));
+    assert.deepStrictEqual(r.hits.slice().sort(), ['vehicle.CDS.ctrlLevelControl (method)', 'vehicle.CDS.statusVehicleLevel (field)', 'de.bmw.chassis.LevelControl (interface)'].sort());
+});
+
+test('recorder keeps changes only, stops cleanly', async () => {
+    const { Recorder } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'recorder'));
+    let h = null, shut = 0;
+    const signals = { async watch(iface, inst, handlers) { assert.strictEqual(iface, 'de.bmw.chassis.VehicleModel'); h = handlers.StatusLevelControlSystemVehicle2_2; return { shutdown: async () => { shut++; } }; } };
+    const r = new Recorder({ signals, instances: () => ['1'] });
+    await r.start();
+    h({ level: 3 }); h({ level: 3 }); h({ level: 2 });
+    assert.strictEqual(r.entries.length, 2);
+    assert.deepStrictEqual(r.entries[1].changes, ['level 3->2']);
+    await r.stop();
+    assert.strictEqual(shut, 1);
+    assert.ok(/2 values/.test(r.note));
+});
+
+test('inspect lists every member of an interface', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { conditionLevelChange: { notifier: {} } }, methods: [{ name: 'requestLevel', in: [{ name: 'level', type: 'uint8' }] }] } },
+        instanceIDs: { 'de.bmw.chassis.LevelControl': { 1: 1 } } }));
+    const r = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog')).inspect('de.bmw.chassis.LevelControl', f);
+    assert.ok(r.ok);
+    assert.deepStrictEqual(r.members.map((m) => m.name), ['conditionLevelChange', 'requestLevel']);
+    assert.deepStrictEqual(r.instances, ['1']);
+});
+
+test('types follows dataRefs to their definitions', () => {
+    const fs = require('fs'); const os = require('os');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), 'c.json');
+    fs.writeFileSync(f, JSON.stringify({ interfaces: { 'de.bmw.chassis.LevelControl': { fields: { controlLevelChange: { dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } } } } },
+        dataTypes: { 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper': { members: [{ name: 'target', dataRef: 'de.bmw.chassistypes.ChassisTypes.Level' }] },
+            'de.bmw.chassistypes.ChassisTypes.Level': { enum: { LOW: 1, NORMAL: 2 } } } }));
+    const cat = require(path.join(__dirname, '..', 'apps', 'ride_height', 'catalog'));
+    const m = cat.inspect('de.bmw.chassis.LevelControl', f).members[0];
+    const refs = cat.refsOf(m.def);
+    assert.deepStrictEqual(refs, ['de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper']);
+    const t = cat.types(refs, f);
+    assert.deepStrictEqual(t.map((x) => x.name.split('.').pop()), ['ControlLevelChangeWrapper', 'Level']);
+    assert.ok(t[1].def.enum);
+});
+
+test('full text (kit/ours/textpage) wraps long text and pages it, nothing lost', () => {
+    const { TextPage } = require(path.join(__dirname, '..', 'kit', 'ours', 'textpage'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const cv = new Recorder(1600, 520);
+    const tp = new TextPage();
+    const long = JSON.stringify({ dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } }).repeat(20);
+    tp.set('t', ['# head', long]);
+    const lines = tp.lines(cv, 1528);
+    assert.ok(lines.length > 10, 'wrapped into many lines');
+    assert.strictEqual(lines.slice(1).map((l) => l.t).join(''), long, 'nothing lost when wrapping');
+    const r = tp.draw(cv, { text: '#fff', sel: '#f00' }, 36, 50, 1528, 300);
+    assert.ok(r.pages >= 2);
+    tp.next(-1); assert.strictEqual(tp.draw(cv, { text: '#fff', sel: '#f00' }, 36, 50, 1528, 300).page, r.pages - 1);
+    tp.page = Infinity; assert.strictEqual(tp.draw(cv, { text: '#fff' }, 36, 50, 1528, 300).page, r.pages - 1, 'Infinity = last page');
+});
+
+test('LevelControl: disarmed sends nothing; armed needs stationary + second press; auto Normal on moving', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    const sent = [];
+    let armed = false, speed = 0, t = 0;
+    const proxy = { getValue: async () => ({ targetLevelLevelChange: 1 }) };
+    const signals = { watch: async () => ({ proxy, available: true }), set: async (p, f, v) => { assert.strictEqual(p, proxy); sent.push([f, v]); } };
+    const lc = new LevelCtl({ signals, settings: { get: () => armed }, speed: () => speed, now: () => t, log: { info() {}, warn() {} } }).start();
+    await new Promise((r) => setTimeout(r, 5));
+    await lc.press('n1'); await lc.press('n1');
+    assert.strictEqual(sent.length, 0); assert.ok(/Not armed/.test(lc.last));
+    armed = true; speed = 20;
+    await lc.press('n1'); assert.ok(/stationary/.test(lc.last)); assert.strictEqual(sent.length, 0);
+    speed = 0;
+    await lc.press('n1'); assert.strictEqual(sent.length, 0, 'first press only asks to confirm');
+    t = 7000; await lc.press('n1'); assert.strictEqual(sent.length, 0, 'too late: confirm again');
+    t = 8000; await lc.press('n1');
+    assert.deepStrictEqual(sent, [['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_N1' }]]);
+    assert.strictEqual(lc.held, 'n1');
+    lc.speedNow(30);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepStrictEqual(sent[1], ['controlLevelChange', { targetLevelLevelChange: 'NIVEAUWECHSEL_NACH_NORMALNIVEAU' }]);
+    assert.strictEqual(lc.held, null);
+    await assert.rejects(lc.press('n9'));
+});
+
+test('LevelControl buttons are the car levels 1-5 (N2 = lowest, from the car test)', () => {
+    const { NAMES, ORDER, TARGETS } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    assert.deepStrictEqual(ORDER.map((k) => NAMES[k]), ['1 Loading', '2 Sport', '3 Normal', '4 Raised', '5 Off-road', 'No change']);
+    assert.strictEqual(TARGETS.n2, 'NIVEAUWECHSEL_NACH_N2');
+    assert.strictEqual(NAMES.n2, '1 Loading');
+});
+
+test('level from heights (X5 45e: + = lower)', () => {
+    assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
+    assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
+    assert.ok(/raised/.test(levelFromHeights([-24, -17.5, -20.9, -19.8]).name));
+    assert.strictEqual(levelFromHeights(null), null);
+});
+
+test('decoders', () => {
+    assert.strictEqual(decodeLevel([0x00, 0x02]).name, 'low');
+    assert.strictEqual(decodeLevel([0x00, 0x10]).name, 'high');
+    assert.deepStrictEqual(decodeHeights([].concat(fl(412), fl(1), fl(2), fl(3))), [412, 1, 2, 3]);
+    assert.strictEqual(decodeHeights([1, 2]), null);
+});
+
+test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothing while not armed', async () => {
+    const { kitPage } = require(path.join(__dirname, 'kit_page.js'));
+    const p = await kitPage('ride_height');
+    try {
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+        assert.strictEqual(p.hu.settings.get('armed'), false, 'ships disarmed');
+        let page = await p.frame();
+        ['Unit 0x76', 'Not armed', 'FRONT LEFT', 'REAR RIGHT', 'LevelControl'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
+        await p.press('BTN_LV_NORMAL'); await p.press('BTN_LV_NORMAL');
+        page = await p.frame();
+        assert.ok(/Not armed: switch on/.test(page), page);
+        await p.press('BTN_READ');
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/every member and the data types/.test(page) || /LevelControl: not readable/.test(page), page);
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+    } finally { p.done(); }
+});
+
+(async () => {
+    let failed = 0;
+    for (const t of tests) {
+        try { await t.f(); console.log('ok   ' + t.n); } catch (e) { failed++; console.log('FAIL ' + t.n + '\n     ' + (e && e.stack || e)); }
+    }
+    console.log(failed ? failed + ' failed' : 'all ' + tests.length + ' passed');
+    process.exit(failed ? 1 : 0);
+})();
