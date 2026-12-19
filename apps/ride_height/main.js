@@ -72,7 +72,9 @@ mgu.run({
             const n = rec.entries.length;
             const pages = Math.max(1, Math.ceil(n / 3));
             if (recPage >= pages) recPage = pages - 1;
-            const part = rec.entries.slice(recPage * 3, recPage * 3 + 3).map((e) => '+' + e.s + 's ' + e.v).join(' || ');
+            // first value: its keys and values; later ones: only what changed
+            const part = rec.entries.slice(recPage * 3, recPage * 3 + 3).map((e) => '+' + e.s + 's '
+                + (e.changes ? (e.changes.join(', ') || 'same') : 'start ' + Object.keys(e.f).map((k) => k.replace(/^qualifierFunctionLevelControl/, 'qFLC.') + '=' + e.f[k]).join(' '))).join(' || ');
             return ui.cells('REC', 0, { Text1stRow: rec.note + ' | ' + n + ' values, page ' + (recPage + 1) + '/' + pages, Text2ndRow: part || 'nothing yet' })
                 .catch((e) => log.warn('rec: ' + e));
         };

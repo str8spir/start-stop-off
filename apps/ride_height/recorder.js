@@ -8,6 +8,28 @@ const IFACE = 'de.bmw.chassis.VehicleModel';
 const FIELD = 'StatusLevelControlSystemVehicle2_2';
 const MAX = 200;
 
+/** Flatten an object to { 'a.b': value } so changes can be listed key by key. */
+function flat(v, pre, out) {
+    out = out || {};
+    if (v && typeof v === 'object' && !Buffer.isBuffer(v)) {
+        Object.keys(v).forEach((k) => flat(v[k], pre ? pre + '.' + k : k, out));
+    } else out[pre || 'value'] = Buffer.isBuffer(v) ? v.toString('hex') : v;
+    return out;
+}
+
+/** What changed from a to b: ['key a->b', ...]; short key names (BMW's long prefixes dropped). */
+function diff(a, b) {
+    const out = [];
+    const keys = Object.keys(Object.assign({}, a, b));
+    keys.forEach((k) => {
+        if (String(a[k]) !== String(b[k])) {
+            const short = k.replace(/^qualifierFunctionLevelControl/, 'qFLC.').replace(/^statusLevelControl/, 'sLC.');
+            out.push(short + ' ' + a[k] + '->' + b[k]);
+        }
+    });
+    return out;
+}
+
 function brief(v) {
     let t;
     try { t = JSON.stringify(v, (k, x) => (Buffer.isBuffer(x) ? x.toString('hex') : x)); } catch (e) { t = String(v); }
@@ -37,7 +59,9 @@ class Recorder {
                     const b = brief(v);
                     const last = this.entries[this.entries.length - 1];
                     if (last && last.v === b) return;
-                    this.entries.push({ s: Math.round((this.now() - this.t0) / 100) / 10, v: b });
+                    const f = flat(v);
+                    const changes = last ? diff(last.f, f) : null;
+                    this.entries.push({ s: Math.round((this.now() - this.t0) / 100) / 10, v: b, f, changes });
                     if (this.entries.length > MAX) this.entries.shift();
                     this.log.info('rec +' + this.entries[this.entries.length - 1].s + 's ' + b);
                     this._changed();
@@ -58,4 +82,4 @@ class Recorder {
     }
 }
 
-module.exports = { Recorder, IFACE, FIELD, brief };
+module.exports = { Recorder, IFACE, FIELD, brief, flat, diff };

@@ -200,6 +200,7 @@ test('recorder keeps changes only, stops cleanly', async () => {
     await r.start();
     h({ level: 3 }); h({ level: 3 }); h({ level: 2 });
     assert.strictEqual(r.entries.length, 2);
+    assert.deepStrictEqual(r.entries[1].changes, ['level 3->2']);
     await r.stop();
     assert.strictEqual(shut, 1);
     assert.ok(/2 values/.test(r.note));
