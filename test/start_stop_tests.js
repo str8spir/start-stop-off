@@ -264,32 +264,39 @@ test('keep the engine running: switched on during a drive starts at once', async
     assert.strictEqual(fes.mode, 'PHEV_BATTERYCONTROL');
 });
 
-test('built app in hu_mock: screen fills, buttons send nothing while not armed', async () => {
+test('built app (drawn screen, kit hu-stub): page draws, buttons send nothing while not armed', async () => {
     const fs = require('fs');
     const os = require('os');
     const stage = path.join(__dirname, '..', 'dist', 'start_stop');
     if (!fs.existsSync(stage)) throw new Error('build first: python3 scripts/mgu_build.py --stub-sdk start_stop');
-    const { headUnit } = require(path.join(__dirname, 'hu_mock.js'));
+    const kitDir = path.join(stage, 'source', 'javascript', 'kit');
+    // every text the page draws, from the kit's recorder (the same module the app loads)
+    const { Recorder } = require(path.join(kitDir, 'record'));
+    let drawn = [];
+    const text = Recorder.prototype.text;
+    Recorder.prototype.text = function (s) { drawn.push(String(s)); return text.apply(this, arguments); };
+    const { headUnit } = require(path.join(__dirname, '..', 'kit', 'tools', 'hu-stub.js'));
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'start-stop-hu-'));
     const errors = [];
-    const cells = {};
     const log = { info: () => {}, warn: () => {}, error: (...a) => errors.push(a.join(' ')), debug: () => {} };
-    const hu = headUnit(stage, { live: true, dataDir, log });
-    const orig = hu.ui.cells;
-    hu.ui.cells = (name, row, obj) => { cells[name] = obj; return orig(name, row, obj); };
+    const hu = headUnit(stage, { dataDir, fresh: true, log, image: () => {} });
     hu.start();
-    await new Promise((r) => setTimeout(r, 150));
-    assert.strictEqual(errors.length, 0, errors.join('; '));
-    assert.strictEqual(hu.settings.get('armed'), false, 'ships disarmed');
-    assert.ok(cells.STATUS && /Unknown/.test(cells.STATUS.Text2ndRow), JSON.stringify(cells.STATUS));
-    assert.ok(cells.INFO && /Not armed/.test(cells.INFO.Text1stRow));
-    hu.ui.comp('BTN_OFF').emit('action', {});
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(/Not armed/.test(cells.LAST.Text2ndRow), JSON.stringify(cells.LAST));
-    hu.ui.comp('BTN_BC').emit('action', {});
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(/Not armed/.test(cells.LAST.Text2ndRow));
-    if (hu.ctx.stop) hu.ctx.stop();
+    await new Promise((r) => setTimeout(r, 200));
+    const frame = async () => { drawn = []; await hu.loopFn(); return drawn.join(' | '); };
+    try {
+        assert.strictEqual(errors.length, 0, errors.join('; '));
+        assert.strictEqual(hu.settings.get('armed'), false, 'ships disarmed');
+        let page = await frame();
+        assert.ok(/Unknown: press Read status/.test(page), page);
+        assert.ok(/Not armed/.test(page), page);
+        await hu.handlers.BTN_OFF({});
+        await new Promise((r) => setTimeout(r, 30));
+        page = await frame();
+        assert.ok(/Not armed/.test(page), page);
+        assert.ok(['BTN_OFF', 'BTN_NORMAL', 'BTN_READ'].every((b) => typeof hu.handlers[b] === 'function'), 'bar buttons wired (software path)');
+    } finally {
+        Recorder.prototype.text = text;
+    }
 });
 
 (async () => {

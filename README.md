@@ -71,6 +71,27 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
+## The screen (0.3.0)
+
+![Start/Stop Off 0.3.0](docs/images/start-stop-0.3.0.png)
+
+The screen is drawn, as in M Vitals and Redline. The status, the car's engine, driving mode, speed and engine unit,
+and the buttons are all on one page. Touch a button, or turn the iDrive controller onto it and press. **Settings**
+is the tab at the top: a drawn list with switches and short value lists, Stop all and the settings history.
+
+![Settings](docs/images/start-stop-settings-0.3.0.png)
+
+- It is drawn by the Store's renderer (mgu-render), or by the GPU renderer that M Vitals installs. Without one, the page
+  shows as a picture in the head unit's own screen, with Start/stop off, Back to normal and Read status in BMW's
+  button bar under it.
+- The controller is held directly when the controller gate (`mgu-inputgate`, installed with M Vitals) is there.
+- **Stop all** in Settings (shared by every kit app) disarms the app: the driving mode goes back as Back to
+  normal does, and nothing more is sent until it is switched off.
+- Settings → **Renderer → Software** is the fallback if the drawn page ever misbehaves.
+
+The drawing engine is the [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), shared by
+all our apps: see [kit/UPSTREAM.md](kit/UPSTREAM.md).
+
 ## Install
 
 The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
@@ -82,6 +103,7 @@ It starts with the head unit (for "off at every start"); open it from the apps m
 ```sh
 python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<version>.tgz)
 node test/start_stop_tests.js                         # tests
+node kit/tools/emu.js start_stop                      # see the screen on a PC: http://localhost:8077
 ```
 
 To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<version>.md`, push, then run the
@@ -91,7 +113,9 @@ To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<ve
 
 GPL-3.0 (see LICENSE).
 
-- App runtime and builder (`apps/start_stop/lib/*.js`, `scripts/`): from [Cluster+](https://github.com/chyiz/idrive7-cluster-plus)
+- Drawn screens, settings, controller and the PC emulator (`kit/`): the
+  [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) by cauliflowermossgrape (MIT).
+- Builder (`scripts/`): from [Cluster+](https://github.com/chyiz/idrive7-cluster-plus)
   by chyiz (GPL-3.0), via [str8spir/cluster-plus-tuned](https://github.com/str8spir/cluster-plus-tuned).
 - Diagnostic link and vehicle state (`apps/start_stop/lib/upstream/`), and the Battery Control request: from
   [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).

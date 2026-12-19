@@ -64,6 +64,13 @@ NATIVE = [
 ]
 
 CLOCK_IFACE, CLOCK_FIELD = 'de.bmw.infotainment.KombiIF', 'statusShowTimeDate'
+# Drawn screens (app.json "runtime": "kit"): the iDrive controller for the kit's display (kit/runtime/display.js
+# frontCcu), as cauliflowermossgrape's kit/tools/build.py adds it for every app
+CCU_IFACE, CCU_FIELD = 'de.bmw.infotainment.controlelements.FrontCCU', 'statusRotaryEncoderState'
+# kit/runtime/hmi-text.js SLOT_COUNT
+KIT_TEXT_SLOTS = 256
+# fonts the kit's English apps don't need (CJK, Redline's HUD gear)
+KIT_DROP = ('fonts/cjk.json', 'fonts/OFL-NotoSansSC.txt', 'fonts/gear_barlow.json', 'fonts/OFL-Barlow.txt')
 TASU_IFACE = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu'
 COND_IFACE, COND_FIELDS = 'de.bmw.infrastructure.VehicleCondition', ('VehicleCondition', 'vehicleConditionNoCrc')
 
@@ -266,7 +273,7 @@ def build_ui(spec):
             name = 'SET_' + s['key'].upper()
             if s['type'] == 'bool':
                 items.append(comp('checkbox', name, rows=[text_row('SET_' + s['key'], s['label'])]))
-            elif s['type'] == 'number' and isinstance(s.get('steps'), list) and len(s.get('steps')) >= 2:
+            elif s['type'] == 'number' and isinstance(s.get('steps'), list) and len(s.get('steps')) >= 2 and spec.get('runtime') != 'kit':
                 steps = s['steps']
                 max_step = len(steps) - 1
                 mid_ind = bool(min(steps) < 0 < max(steps))
@@ -377,7 +384,7 @@ def build_ui(spec):
     return '\n'.join(xml) + '\n', ui, strings, state_ids
 
 
-def promote_unicode_resources(ui, strings):
+def promote_unicode_resources(ui, strings, slots=None):
     """Promote static non-empty Text cells to stable StringIds + reserve dynamic UTF-8 slots."""
     counter = [0]
     # cluster-plus-tuned 0.9.33: one StringId per distinct text (the gauge menus repeat the same labels and
@@ -404,7 +411,7 @@ def promote_unicode_resources(ui, strings):
                 visit(v)
 
     visit(ui)
-    for n in range(DYNAMIC_TEXT_SLOTS):
+    for n in range(slots or DYNAMIC_TEXT_SLOTS):
         strings['SID_CN_DYNAMIC_%04d' % n] = ''
     if len(strings) > 1024:
         raise ValueError('HMI string bundle exceeds BMW 1024-resource budget (%d)' % len(strings))
@@ -464,6 +471,13 @@ def manifest_for(spec):
         proxies[CLOCK_IFACE] = {'instances': '1', 'attributes': {CLOCK_FIELD: 'rs'}}
     elif isinstance(k, dict):
         k.setdefault('attributes', {}).setdefault(CLOCK_FIELD, 'rs')
+
+    if spec.get('runtime') == 'kit':
+        c = proxies.get(CCU_IFACE)
+        if c is None:
+            proxies[CCU_IFACE] = {'instances': '1', 'attributes': {CCU_FIELD: 'rs'}}
+        elif isinstance(c, dict):
+            c.setdefault('attributes', {}).setdefault(CCU_FIELD, 'rs')
 
     if TASU_IFACE in proxies or COND_IFACE in proxies:
         vc = proxies.get(COND_IFACE)
@@ -703,7 +717,8 @@ def build_app(root, app_id, preview_only=False, omit_sdk=False, stub_sdk=False):
         print('  this unit has no %s - built without it: %s' % (what, loses))
 
     xml, uidesc, strings, state_ids = build_ui(spec)
-    promote_unicode_resources(uidesc, strings)
+    kit = spec.get('runtime') == 'kit'
+    promote_unicode_resources(uidesc, strings, KIT_TEXT_SLOTS if kit else None)
     for _, tbl in (spec.get('strings') or {}).items():
         strings.update(tbl)
     locale_tables = load_rhmi_locale_tables(adir, strings)
@@ -794,6 +809,22 @@ def build_app(root, app_id, preview_only=False, omit_sdk=False, stub_sdk=False):
     rt_spec = {k: spec.get(k) for k in ('id', 'title', 'version', 'screens', 'settings', 'config', 'startWidget')}
     rt_spec['stateIds'] = state_ids
     write_json(os.path.join(js_dir, 'lib', 'app-spec.json'), rt_spec, indent=1)
+    if kit:
+        # drawn screens: the shared kit (kit/runtime, cauliflowermossgrape/idrive7-apps, MIT, unchanged) and our own
+        # parts on top of it (kit/ours) go to javascript/kit, as the kit's own build.py lays an app out
+        kit_dst = os.path.join(js_dir, 'kit')
+        copy_tree_clean(os.path.join(root, 'kit', 'runtime'), kit_dst)
+        for rel in KIT_DROP:
+            fp = os.path.join(kit_dst, rel)
+            if os.path.exists(fp):
+                os.remove(fp)
+        if os.path.isdir(os.path.join(root, 'kit', 'ours')):
+            copy_tree_clean(os.path.join(root, 'kit', 'ours'), os.path.join(kit_dst, 'ours'))
+        shutil.copy(os.path.join(root, 'kit', 'LICENSE'), os.path.join(kit_dst, 'LICENSE'))
+        write_json(os.path.join(kit_dst, 'app-spec.json'), rt_spec, indent=1)
+        write_json(os.path.join(kit_dst, 'locale.json'), {'language': 'en', 'strings': {}})
+        if missing:
+            write_json(os.path.join(kit_dst, 'missing-interfaces.json'), missing, indent=1)
 
     if preview_only:
         print('%s %s: offline preview in %s (NO SDK, NOT INSTALLABLE)' % (app_id, ver, stage))
