@@ -273,6 +273,13 @@ test('LevelControl: disarmed sends nothing; armed needs stationary + second pres
     await assert.rejects(lc.press('n9'));
 });
 
+test('LevelControl buttons are the car levels 1-5 (N2 = lowest, from the car test)', () => {
+    const { NAMES, ORDER, TARGETS } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    assert.deepStrictEqual(ORDER.map((k) => NAMES[k]), ['1 Loading', '2 Sport', '3 Normal', '4 Raised', '5 Off-road', 'No change']);
+    assert.strictEqual(TARGETS.n2, 'NIVEAUWECHSEL_NACH_N2');
+    assert.strictEqual(NAMES.n2, '1 Loading');
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
