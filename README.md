@@ -71,6 +71,55 @@ Risks: a diagnostic write to the engine unit. The worst expected results are no 
 in the engine unit's fault memory ("MSA deactivated by diagnosis"). It ends at the next ignition cycle by design.
 Use at your own risk.
 
+## The screen (0.3.0)
+
+![Start/Stop Off 0.3.0](docs/images/start-stop-0.3.0.png)
+
+The screen is drawn, as in M Vitals and Redline. The status, the car's engine, driving mode, speed and engine unit,
+and the buttons are all on one page. Touch a button, or turn the iDrive controller onto it and press. **Settings**
+is the tab at the top: a drawn list with switches and short value lists, Stop all and the settings history.
+
+![Settings](docs/images/start-stop-settings-0.3.0.png)
+
+- It is drawn by the Store's renderer (mgu-render), or by the GPU renderer that M Vitals installs. Without one, the page
+  shows as a picture in the head unit's own screen, with Start/stop off, Back to normal and Read status in BMW's
+  button bar under it.
+- The controller is held directly when the controller gate (`mgu-inputgate`, installed with M Vitals) is there.
+- **Stop all** in Settings (shared by every kit app) disarms the app: the driving mode goes back as Back to
+  normal does, and nothing more is sent until it is switched off.
+- Settings → **Renderer → Software** is the fallback if the drawn page ever misbehaves.
+
+The drawing engine is the [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), shared by
+all our apps: see [kit/UPSTREAM.md](kit/UPSTREAM.md).
+
+## Ride Height: the air suspension level
+
+A second app in this repo, **Ride Height** (`apps/ride_height`), talks to the air suspension unit (VDP, 0x76). It
+shows the unit's variant (22 F150) and the four corner heights live (22 DC05: mm from Normal, + = lower; on an
+X5 45e about +40 at the lowest level, 0 at Normal, -20 one step up), with the level worked out from them.
+
+From 0.2.0, **Low / Normal / High** send BMW's own job STEUERN_EHC_VEHICLE_HEIGHT (2E DC11 0002 / 0008 / 0010).
+Nothing else is written. It ships disarmed (Settings, **Send commands**), needs the car stationary and a second
+press, and sends Normal by itself once the car moves after Low or High. **Keep clear of the wheels while the
+car moves.** Identifiers from BMW's VDP_G11 SGBD via
+[emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); address from
+[idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
+
+## Display Brightness: screens too dim behind tinted windows
+
+A third app, **Display Brightness** (`apps/display_bright`), is for cars whose screens dim too much by day behind
+smoked windows. The head-unit screen takes its brightness from the cluster's light sensor (DSTN_LCD_LUM), which
+the tint fools. **Day boost** (off by default; Auto = by day from the car's own day / night signal, or Always)
+raises the dark end of the screen's dimming curve to a chosen **Day level** with BMW's own job
+STEUERN_CID_CODIERDATEN (2E 4010 at 0x63). That changes the curve **in RAM only**: every head-unit restart brings
+the coding back, and the app writes the car's own curve back at night, on Off and when it stops. It also shows,
+read-only, what the screen is told (22 4024), its own lux sensor (22 400A) and the curve (22 4010), live.
+Identifiers from BMW's HU_MGU SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd).
+The cluster isn't covered yet: its **Cluster** page (0.4.0) is a read-only hunt for a live cluster control (coding
+blocks 3000 / 3005, a scan of 40xx / D5xx / 30xx / DAxx-DBxx at 0x60, and a watch that marks what changes).
+The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
+DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
+
 ## Install
 
 The car needs root SSH and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store)).
@@ -82,16 +131,21 @@ It starts with the head unit (for "off at every start"); open it from the apps m
 ```sh
 python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<version>.tgz)
 node test/start_stop_tests.js                         # tests
+node kit/tools/emu.js start_stop                      # see the screen on a PC: http://localhost:8077
 ```
 
-To release: bump `version` in `apps/start_stop/app.json`, add `docs/releases/<version>.md`, push, then run the
-**Release** workflow (Actions → Release → Run workflow). It publishes `start_stop@<version>` with the `.tgz`.
+To release: bump `version` in `apps/<app>/app.json`, add the notes (`docs/releases/<version>.md` for start_stop,
+`docs/releases/<app>/<version>.md` for the others), push, then run the **Release** workflow (Actions → Release →
+Run workflow, pick the app). It publishes `<app>@<version>` with the `.tgz`. Ride Height: `ride_height`,
+`node test/ride_height_tests.js`. Display Brightness: `display_bright`, `node test/display_bright_tests.js`.
 
 ## Credits and licence
 
 GPL-3.0 (see LICENSE).
 
-- App runtime and builder (`apps/start_stop/lib/*.js`, `scripts/`): from [Cluster+](https://github.com/chyiz/idrive7-cluster-plus)
+- Drawn screens, settings, controller and the PC emulator (`kit/`): the
+  [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps) by cauliflowermossgrape (MIT).
+- Builder (`scripts/`): from [Cluster+](https://github.com/chyiz/idrive7-cluster-plus)
   by chyiz (GPL-3.0), via [str8spir/cluster-plus-tuned](https://github.com/str8spir/cluster-plus-tuned).
 - Diagnostic link and vehicle state (`apps/start_stop/lib/upstream/`), and the Battery Control request: from
   [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
