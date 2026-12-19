@@ -18,12 +18,12 @@ const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
 const { Recorder } = require('./recorder');
-const { LevelCtl, NAMES: LV_NAMES } = require('./levelctl');
+const { LevelCtl, NAMES: LV_NAMES, ORDER: LV_ORDER } = require('./levelctl');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
 
-const LV_KEYS = ['normal', 'n1', 'n2', 'n3', 'n4', 'none'];
+const LV_KEYS = LV_ORDER;
 const VIEWS = [['lc', 'LevelControl'], ['rec', 'Recording'], ['search', 'Search'], ['raw', 'Heights & raw']];
 
 mgu.run({
