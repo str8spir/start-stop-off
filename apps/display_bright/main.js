@@ -9,6 +9,9 @@
  * Screen (0.3.0): drawn with the shared kit (kit/): Day boost status and its controls on the page, the readings as
  * tiles, a Raw answers page; the settings are the kit's drawn settings.
  *
+ * Cluster page (0.4.0, cluster.js, 0x22 reads only): the hunt for a live cluster brightness control: the cluster's
+ * coding blocks, a scan of its identifiers, then a watch that marks the ones that change (cover its light sensor).
+ *
  * Strict Node 8.16.2 (ES2017): no optional chaining, no ??, no dependencies.
  */
 const mgu = require('./kit/mgu');
@@ -20,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const { Probe } = require('./probe');
 const { Boost } = require('./boost');
+const { Cluster } = require('./cluster');
 
 /** One request at a time on the shared link (the probe's live reads and the boost's writes). */
 function serial(link) {
@@ -83,6 +87,7 @@ mgu.run({
         raw.quiet = true;
         const link = serial(raw);
         const probe = new Probe({ link, log });
+        const cluster = new Cluster({ link, log });
         const boost = new Boost({ link, settings, log, store: fileStore(ctx.dataDir, log) });
         if (ctx.onPanic) ctx.onPanic((on) => { stop.on = !!on; log.info('stop all: ' + (on ? 'on' : 'off')); boost.apply(); });
         let dayNight = '?', lights = '?';
@@ -111,11 +116,12 @@ mgu.run({
             const n = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, (i < 0 ? 3 : i) + d))];
             if (n !== String(ctx.settings.get('dayLevel'))) ctx.settings.set('dayLevel', n, 'user');
         };
-        const flip = (p) => { page = typeof p === 'number' ? p : 1 - page; };
+        const PAGES = 3;
+        const flip = (p) => { page = typeof p === 'number' ? p : (page + 1) % PAGES; };
         ui.onClick('BTN_READ', read);
         ui.onClick('BTN_FIND', find);
         ui.onClick('BTN_PAGE', () => flip());
-        ui.onClick('BTN_PREV', () => flip());
+        ui.onClick('BTN_PREV', () => flip((page + PAGES - 1) % PAGES));
         ctx.onTab((i) => flip(i));
         ['BTN_READ', 'BTN_FIND'].forEach((id) => ctx.hideButton(id));
 
@@ -168,7 +174,29 @@ mgu.run({
             P.actions(cv, t, x, P.TOP + 412, W - 48, 52, [
                 { label: 'Read again', run: read, key: 'read', busy: s.busy },
                 { label: 'Find the screen (ask every unit)', run: find, key: 'find', busy: s.busy },
-                { label: 'Raw answers', run: () => flip(1), key: 'raw' },
+                { label: 'Cluster', run: () => flip(1), key: 'clu' },
+                { label: 'Raw answers', run: () => flip(2), key: 'raw' },
+            ]);
+        };
+        const ctp = new TextPage();
+        const scanRun = () => { cluster.watch(false); cluster.read().then(() => cluster.scan()).catch((e) => log.warn('scan: ' + e)); };
+        const drawCluster = (cv, t) => {
+            const c = cluster.state(), sc = c.scan, changed = c.hits.filter((h) => h.changed).length;
+            P.status(cv, t, 24, P.TOP, W - 48, 120, {
+                title: 'Cluster: look for a live brightness control (reads only)',
+                state: sc.running ? 'Scanning ' + sc.done + ' / ' + sc.total + ' · ' + c.hits.length + ' answered'
+                    : c.watching ? 'Watching ' + c.hits.length + ' · ' + changed + ' changed' : sc.finished ? 'Scan done · ' + c.hits.length + ' answered' : 'Not scanned yet',
+                color: changed ? 'ok' : null,
+                sub: 'Parked, ignition on. Scan, then Watch, then cover the cluster\'s light sensor for 10 s.',
+                badge: { text: 'SGBD ' + (c.sgbd || '?'), color: 'dim' },
+            });
+            ctp.set('Cluster', cluster.lines());
+            const r = ctp.draw(cv, t, 36, P.TOP + 130, W - 72, 270);
+            P.actions(cv, t, 24, P.TOP + 412, W - 48, 52, [
+                sc.running ? { label: 'Stop scan', run: () => cluster.stop(), key: 'cstop' } : { label: 'Scan', run: scanRun, key: 'cscan', primary: !sc.finished },
+                { label: c.watching ? 'Stop watching' : 'Watch for changes', run: () => cluster.watch(!c.watching), key: 'cwatch', busy: sc.running || !c.hits.length, primary: sc.finished && !c.watching },
+                { label: 'Page ' + (r.page + 1) + ' / ' + r.pages, run: () => ctp.next(1), key: 'cpg', busy: r.pages < 2 },
+                { label: 'Back', run: () => flip(0), key: 'cback' },
             ]);
         };
         const drawRaw = (cv, t) => {
@@ -183,8 +211,8 @@ mgu.run({
         };
         ctx.loop('MAIN', 4, async () => {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-            if (page === 0) drawMain(cv, t); else drawRaw(cv, t);
-            G.frame(cv, t, ['Brightness', 'Raw answers'], page);
+            if (page === 0) drawMain(cv, t); else if (page === 1) drawCluster(cv, t); else drawRaw(cv, t);
+            G.frame(cv, t, ['Brightness', 'Cluster', 'Raw answers'], page);
             await ui.image('MAIN_GFX', cv);
         });
 
@@ -202,6 +230,6 @@ mgu.run({
         };
         raw.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); boost.giveBack(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); };
+        ctx.stop = () => { clearInterval(tick); cluster.stop(); cluster.watch(false); boost.giveBack(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); };
     },
 });

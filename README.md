@@ -115,7 +115,8 @@ STEUERN_CID_CODIERDATEN (2E 4010 at 0x63). That changes the curve **in RAM only*
 the coding back, and the app writes the car's own curve back at night, on Off and when it stops. It also shows,
 read-only, what the screen is told (22 4024), its own lux sensor (22 400A) and the curve (22 4010), live.
 Identifiers from BMW's HU_MGU SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd).
-The cluster isn't covered yet.
+The cluster isn't covered yet: its **Cluster** page (0.4.0) is a read-only hunt for a live cluster control (coding
+blocks 3000 / 3005, a scan of 40xx / D5xx / 30xx / DAxx-DBxx at 0x60, and a watch that marks what changes).
 The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
 DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
 

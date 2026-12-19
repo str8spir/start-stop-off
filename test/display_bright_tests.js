@@ -99,6 +99,9 @@ test('built app (drawn screen, kit hu-stub): page draws without errors, boost sh
         await p.press('BTN_READ');
         await p.press('BTN_PAGE');
         page = await p.frame();
+        assert.ok(/Cluster: look for a live brightness control/.test(page) && /Not scanned yet/.test(page), page);
+        await p.press('BTN_PAGE');
+        page = await p.frame();
         assert.ok(/Raw answers \(newest first\)/.test(page), page);
     } finally { p.done(); }
 });
@@ -203,6 +206,60 @@ test('send refuses anything but 2E 4010 with 32 bytes', async () => {
     const b = new Boost({ link, settings: settingsOf({}) });
     await assert.rejects(b._send([0x40, 0x10, 1, 2]));
     await assert.rejects(b._send([0xD5, 0xC4].concat(CAR)));
+});
+
+// ---- Cluster hunt (cluster.js) ----
+const { Cluster } = require(path.join(__dirname, '..', 'apps', 'display_bright', 'cluster'));
+function fakeKombi() {
+    const st = { sent: [], lux: 0x40 };
+    const link = {
+        available: true,
+        async physical(target, sid, data) {
+            st.sent.push([target, sid].concat(data));
+            if (target !== 0x60) return null;
+            const d = (data[0] << 8) | data[1];
+            if (d === 0xF150) return [0x62, 0xF1, 0x50, 0x0F, 0x27, 0x10];
+            if (d === 0x3000) return [0x62, 0x30, 0x00, 0x01, 0x02];
+            if (d === 0x3005) return [0x62, 0x30, 0x05, 0x3F, 0x10];
+            if (d === 0x4020) return [0x62, 0x40, 0x20, st.lux];
+            if (d === 0xD5A0) return [0x62, 0xD5, 0xA0, 0x07];
+            return [0x7F, 0x22, 0x31];
+        },
+    };
+    return { link, st };
+}
+
+test('cluster: read, scan finds the identifiers that answer, reads only', async () => {
+    const { link, st } = fakeKombi();
+    const c = new Cluster({ link, ranges: [[0x4010, 0x4030], [0xD59F, 0xD5A1]] });
+    await c.read();
+    await c.scan();
+    const s = c.state();
+    assert.strictEqual(s.sgbd, '0F2710');
+    assert.deepStrictEqual(s.coding['3005'], [0x3F, 0x10]);
+    assert.deepStrictEqual(s.hits.map((h) => h.did), [0x4020, 0xD5A0]);
+    assert.strictEqual(s.scan.done, 36); assert.ok(s.scan.finished);
+    assert.ok(st.sent.every((r) => r[0] === 0x60 && r[1] === 0x22), 'only 22 at 0x60');
+});
+
+test('cluster: a hit whose answer changes is marked', async () => {
+    const { link, st } = fakeKombi();
+    const c = new Cluster({ link, ranges: [[0x4020, 0x4020], [0xD5A0, 0xD5A0]] });
+    await c.scan();
+    c.watch(true); c.watch(false);
+    st.lux = 0x05;
+    await c.refresh();
+    const h = c.state().hits;
+    assert.ok(h[0].changed && !h[1].changed);
+    assert.ok(c.lines().some((l) => /CHANGED 4020: 05 \(was 40\)/.test(l)), c.lines().join('|'));
+});
+
+test('cluster: stop ends the scan; send refuses a bad identifier', async () => {
+    const { link } = fakeKombi();
+    const c = new Cluster({ link, ranges: [[0x4000, 0x40FF]] });
+    const p = c.scan(); c.stop(); await p;
+    assert.ok(c.state().scan.done < 256);
+    await assert.rejects(c.send(0x10000));
 });
 
 (async () => {
