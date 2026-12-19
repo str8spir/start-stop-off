@@ -1,0 +1,42 @@
+# Rewrites the notes of existing GitHub releases from the notes files in this
+# repository (docs/RELEASE_NOTES.md has the shape). No build, no new release.
+# Run it by hand: Actions, Release notes, Run workflow (main only).
+name: Release notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Release tags to update, space-separated (empty = every release that has a notes file)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Update release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          set -eu
+          [ -n "$TAGS" ] || TAGS=$(gh release list --limit 500 --json tagName --jq '.[].tagName')
+          BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}"
+          BLOB="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}"
+          for TAG in $TAGS; do
+            APP="${TAG%@*}"; VER="${TAG#*@}"
+            case "$APP" in start_stop) NOTES="docs/releases/${VER}.md" ;; *) NOTES="docs/releases/${APP}/${VER}.md" ;; esac
+            if [ -n "$NOTES" ] && [ -f "$NOTES" ]; then
+              sed -e "s#](docs/images/#](${BASE}/docs/images/#g" -e "s#](docs/#](${BLOB}/docs/#g" "$NOTES" > /tmp/notes.md
+              gh release edit "$TAG" --notes-file /tmp/notes.md
+              echo "updated $TAG from $NOTES"
+            else
+              echo "skipped $TAG (no notes file)"
+            fi
+          done

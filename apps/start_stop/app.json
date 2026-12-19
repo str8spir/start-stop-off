@@ -2,7 +2,7 @@
   "id": "start_stop",
   "title": "Start/Stop Off",
   "description": "Switch the engine's auto start/stop off with one press (until the ignition is switched off) and back to normal, over BMW's own engine-unit job (DME 5F8E); optional at every start; keep the engine running (also in P) via Battery Control or Sport on plug-in hybrids; Battery Control / Hybrid buttons for plug-in hybrids. Ships disarmed: nothing is sent until you switch on Send commands",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -10,7 +10,8 @@
     "Start/Stop Off - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
     "",
     "Bundled runtime dependencies retain their upstream licenses:",
-    "- lib/runtime.js, lib/hmi_text.js, lib/carclock.js, lib/safeboot.js, lib/signals.js: from Cluster+ (GPL-3.0, Copyright (c) 2026 chyiz)",
+    "- kit/ (the drawn screens, settings and controller: cauliflowermossgrape/idrive7-apps kit runtime): MIT License (see kit/LICENSE)",
+    "- kit/ours/: GPL-3.0 (str8spir/start-stop-off)",
     "- lib/upstream/{diag,condition}.js: MIT License (cauliflowermossgrape/idrive7-apps)"
   ],
   "repoTitle": "GitHub Repository",
@@ -52,55 +53,25 @@
   "screens": [
     {
       "name": "MAIN",
-      "kind": "menu",
+      "kind": "canvas",
       "title": "Start/Stop Off",
-      "repoLink": true,
-      "items": [
+      "buttons": [
         [
-          "tworow",
-          "STATUS",
-          "Auto start/stop"
-        ],
-        [
-          "button",
           "BTN_OFF",
-          "Switch auto start/stop off"
+          "Start/stop off"
         ],
         [
-          "button",
           "BTN_NORMAL",
           "Back to normal"
         ],
         [
-          "button",
           "BTN_READ",
           "Read status"
         ],
         [
-          "tworow",
-          "LAST",
-          "Last result"
-        ],
-        [
-          "tworow",
-          "INFO",
-          "Not armed"
-        ],
-        [
-          "button",
-          "BTN_BC",
-          "Battery Control mode (engine runs more)"
-        ],
-        [
-          "button",
-          "BTN_HYBRID",
-          "Hybrid mode (the car's default)"
+          "BTN_SETTINGS",
+          "Settings"
         ]
-      ],
-      "settings": [
-        "armed",
-        "keepOn",
-        "offAtStart"
       ]
     }
   ],
@@ -136,7 +107,64 @@
       "label": "Switch start/stop off at every start",
       "type": "bool",
       "default": false
+    },
+    {
+      "key": "theme",
+      "label": "Colour theme",
+      "type": "choice",
+      "default": "m_tricolour",
+      "options": [
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ]
+    },
+    {
+      "key": "layout",
+      "label": "Screen layout",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Full screen"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ]
+    },
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU 60 fps (default)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
     }
   ],
-  "config": {}
+  "config": {},
+  "runtime": "kit"
 }
