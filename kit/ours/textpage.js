@@ -7,7 +7,7 @@
  *   const tp = new TextPage();
  *   tp.set('Title', ['# heading', 'a paragraph', ...]);   // '# ' = a heading line (in the theme's colour)
  *   tp.draw(cv, t, x, y, w, h);                             // returns { pages, page }
- *   tp.next(+1 / -1)
+ *   tp.next(+1 / -1); tp.page = Infinity  (the last page at the next draw)
  *
  * Wrapping measures with the canvas the page is drawn on (cv.textWidth), so it is the same on the GPU and in software.
  */
@@ -61,7 +61,7 @@ class TextPage {
 
     draw(cv, t, x, y, w, h) {
         const all = this.lines(cv, w), per = Math.max(1, Math.floor(h / LINE)), pages = Math.max(1, Math.ceil(all.length / per));
-        this.page = ((this.page % pages) + pages) % pages;
+        this.page = this.page === Infinity ? pages - 1 : ((this.page % pages) + pages) % pages;    // Infinity: the last page
         all.slice(this.page * per, this.page * per + per).forEach((l, i) => {
             cv.text(l.t, x + (l.cont ? 24 : 0), y + SIZE + i * LINE, SIZE, l.head ? (t.sel || t.accent) : t.text, l.head ? { font: 'bold' } : undefined);
         });

@@ -232,17 +232,20 @@ test('types follows dataRefs to their definitions', () => {
     assert.ok(t[1].def.enum);
 });
 
-test('viewer wraps long text and pages it', () => {
-    const { Viewer, LINES } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'viewer'));
-    const v = new Viewer();
+test('full text (kit/ours/textpage) wraps long text and pages it, nothing lost', () => {
+    const { TextPage } = require(path.join(__dirname, '..', 'kit', 'ours', 'textpage'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const cv = new Recorder(1600, 520);
+    const tp = new TextPage();
     const long = JSON.stringify({ dataRef: 'de.bmw.chassistypes.ChassisTypes.ControlLevelChangeWrapper', getter: { id: 0 }, setter: { id: 1 } }).repeat(20);
-    v.set('t', ['# head', long]);
-    assert.ok(v.lines.length > LINES, 'wrapped into many lines');
-    assert.strictEqual(v.lines.map((l) => l.t).join('').replace(/^head/, ''), long, 'nothing lost when wrapping');
-    assert.ok(v.pages() >= 2);
-    v.next(-1); assert.strictEqual(v.page, v.pages() - 1);
-    const png = v.draw().png();
-    assert.ok(png.length > 1000 && png.slice(1, 4).toString() === 'PNG');
+    tp.set('t', ['# head', long]);
+    const lines = tp.lines(cv, 1528);
+    assert.ok(lines.length > 10, 'wrapped into many lines');
+    assert.strictEqual(lines.slice(1).map((l) => l.t).join(''), long, 'nothing lost when wrapping');
+    const r = tp.draw(cv, { text: '#fff', sel: '#f00' }, 36, 50, 1528, 300);
+    assert.ok(r.pages >= 2);
+    tp.next(-1); assert.strictEqual(tp.draw(cv, { text: '#fff', sel: '#f00' }, 36, 50, 1528, 300).page, r.pages - 1);
+    tp.page = Infinity; assert.strictEqual(tp.draw(cv, { text: '#fff' }, 36, 50, 1528, 300).page, r.pages - 1, 'Infinity = last page');
 });
 
 test('LevelControl: disarmed sends nothing; armed needs stationary + second press; auto Normal on moving', async () => {
@@ -284,40 +287,23 @@ test('decoders', () => {
     assert.strictEqual(decodeHeights([1, 2]), null);
 });
 
-test('built app in hu_mock: screen fills without errors', async () => {
-    const fs = require('fs');
-    const os = require('os');
-    const stage = path.join(__dirname, '..', 'dist', 'ride_height');
-    if (!fs.existsSync(stage)) throw new Error('build first: python3 scripts/mgu_build.py --stub-sdk ride_height');
-    const { headUnit } = require(path.join(__dirname, 'hu_mock.js'));
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-height-hu-'));
-    const errors = [];
-    const cells = {};
-    const log = { info: () => {}, warn: () => {}, error: (...a) => errors.push(a.join(' ')), debug: () => {} };
-    const hu = headUnit(stage, { live: true, dataDir, log });
-    const orig = hu.ui.cells;
-    hu.ui.cells = (name, row, obj) => { cells[name] = obj; return orig(name, row, obj); };
-    hu.start();
-    await new Promise((r) => setTimeout(r, 150));
-    assert.strictEqual(errors.length, 0, errors.join('; '));
-    assert.ok(cells.UNIT && /0x76/.test(cells.UNIT.Text1stRow), JSON.stringify(cells.UNIT));
-    assert.ok(cells.LEVEL && cells.FRONT && cells.REAR && cells.LOG);
-    assert.strictEqual(hu.settings.get('armed'), false, 'ships disarmed');
-    assert.ok(cells.LAST && /Not armed/.test(cells.LAST.Text1stRow), JSON.stringify(cells.LAST));
-    hu.ui.comp('BTN_LOW').emit('action', {});
-    hu.ui.comp('BTN_LOW').emit('action', {});
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(/Not armed/.test(cells.LAST.Text2ndRow), JSON.stringify(cells.LAST));
-    hu.ui.comp('BTN_READ').emit('action', {});
-    await new Promise((r) => setTimeout(r, 30));
-    // full-text screen: opens, draws a picture for every view, pages
-    const images = [];
-    hu.ui.image = (name, cv) => { images.push([name, cv.w || (cv.cv && cv.cv.w) || 0]); return Promise.resolve(); };
-    ['BTN_LV_N1', 'BTN_LV_N1', 'BTN_VIEW', 'BTN_V_NEXT', 'BTN_V_PREV', 'BTN_V_SEARCH', 'BTN_V_REC', 'BTN_V_RAW', 'BTN_V_LC'].forEach((b) => hu.ui.comp(b).emit('action', {}));
-    await new Promise((r) => setTimeout(r, 50));
-    assert.strictEqual(errors.length, 0, errors.join('; '));
-    assert.ok(images.length >= 7 && images.every((x) => x[0] === 'VIEW_GFX'), JSON.stringify(images));
-    if (hu.ctx.stop) hu.ctx.stop();
+test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothing while not armed', async () => {
+    const { kitPage } = require(path.join(__dirname, 'kit_page.js'));
+    const p = await kitPage('ride_height');
+    try {
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+        assert.strictEqual(p.hu.settings.get('armed'), false, 'ships disarmed');
+        let page = await p.frame();
+        ['Unit 0x76', 'Not armed', 'FRONT LEFT', 'REAR RIGHT', 'LevelControl'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
+        await p.press('BTN_LV_NORMAL'); await p.press('BTN_LV_NORMAL');
+        page = await p.frame();
+        assert.ok(/Not armed: switch on/.test(page), page);
+        await p.press('BTN_READ');
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/every member and the data types/.test(page) || /LevelControl: not readable/.test(page), page);
+        assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
+    } finally { p.done(); }
 });
 
 (async () => {
