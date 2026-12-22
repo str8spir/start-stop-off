@@ -56,6 +56,28 @@ function homeAddress() {
         return wifi || found;
     } catch (e) { return null; }
 }
+/** The default route: { iface, ip } from /proc/net/route, or null. When the car uses the phone's hotspot for
+ *  internet, the gateway IS that phone. */
+function defaultGateway(fs) {
+    try {
+        const rows = (fs || require('fs')).readFileSync('/proc/net/route', 'utf8').trim().split('\n').slice(1);
+        for (const r of rows) {
+            const c = r.trim().split(/\s+/);
+            if (c[1] !== '00000000' || c[2] === '00000000') continue;
+            const g = parseInt(c[2], 16);
+            return { iface: c[0], ip: [g & 255, (g >>> 8) & 255, (g >>> 16) & 255, (g >>> 24) & 255].join('.') };
+        }
+    } catch (e) { /* no route */ }
+    return null;
+}
+/** MAC address of an IPv4 neighbour (/proc/net/arp), or null. */
+function arpMac(ip, fs) {
+    try {
+        const rows = (fs || require('fs')).readFileSync('/proc/net/arp', 'utf8').trim().split('\n').slice(1);
+        for (const r of rows) { const c = r.trim().split(/\s+/); if (c[0] === ip && c[3] && c[3] !== '00:00:00:00:00:00') return c[3].toLowerCase(); }
+    } catch (e) { /* none */ }
+    return null;
+}
 function ownAddresses() {
     const out = [];
     try {
@@ -86,13 +108,29 @@ class PhoneServer {
         this.ports = o.ports || PORTS;
         this.address = o.address || ownAddress;
         this.homeAddr = o.homeAddress || homeAddress;
+        this.gateway = o.gateway || defaultGateway;
+        this.macOf = o.macOf || arpMac;
+        this.approved = null; this.asking = null;   // the hotspot phone: needs one Allow on the car screen
         this.server = null; this.port = null; this.error = null; this.token = null; this.lastSeen = 0; this.peer = null;
         this.tries = 0; this.lastTry = null;
     }
 
     running() { return !!(this.server && this.port); }
     phoneSeen() { return Date.now() - this.lastSeen < 4000; }
+    /** Link for the network the car is a Wi-Fi client of (phone hotspot or home Wi-Fi). */
+    netUrl() { const h = this.homeAddr(); return this.running() && h ? 'http://' + h + ':' + this.port + '/?t=' + this.token : null; }
     logUrl() { const h = this.homeAddr(); return this.running() && h ? 'http://' + h + ':' + this.port + '/log?t=' + this.token : null; }
+    /** Allow the phone that is asking (pressed on the car screen). Only while it is still the car's gateway. */
+    approve() { if (this.asking) { this.approved = { ip: this.asking.ip, mac: this.asking.mac }; this.log.info('phone hotspot allowed: ' + this.asking.ip + ' ' + this.asking.mac); } this.asking = null; }
+    refuse() { this.asking = null; this.approved = null; }
+    /** 'car' (the car's own Wi-Fi), 'hotspot' (the phone the car uses as its gateway), 'home' (any other private address), or null. */
+    kind(ip) {
+        ip = bare(ip);
+        if (allowedPeer(ip)) return 'car';
+        if (!homePeer(ip)) return null;
+        const g = this.gateway();
+        return g && g.ip === ip ? 'hotspot' : 'home';
+    }
     url() { return this.running() ? 'http://' + this.address() + ':' + this.port + '/?t=' + this.token : null; }
 
     /** Listen on the first free port. Resolves when listening (or failed on every port). */
@@ -120,7 +158,7 @@ class PhoneServer {
 
     stop() {
         const s = this.server;
-        this.server = null; this.port = null; this.token = null;
+        this.server = null; this.port = null; this.token = null; this.approved = null; this.asking = null;
         if (s && s.close) { try { s.close(); } catch (e) { /* gone */ } this.log.info('phone page off'); }
     }
 
@@ -133,15 +171,33 @@ class PhoneServer {
 
     _req(req, res) {
         const ip = req.socket && req.socket.remoteAddress;
-        const home = homePeer(ip);
-        if (!allowedPeer(ip) && !home) { this._try(ip, 'refused: not the car Wi-Fi range'); this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
+        const kind = this.kind(ip);
+        if (!kind) { this._try(ip, 'refused: not the car Wi-Fi range'); this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
         let u;
         try { u = new (require('url').URL)(req.url, 'http://x'); } catch (e) { this._send(res, 400, 'bad request'); return; }
         const token = u.searchParams.get('t') || req.headers['x-token'];
         if (u.pathname === '/favicon.ico') { this._send(res, 404, ''); return; }
         if (!this.token || !same(token, this.token)) { this._try(ip, 'refused: old or missing code'); this._send(res, 403, 'Scan the QR code on the car screen again (Ride Height > Phone)'); return; }
-        if (home && !(req.method === 'GET' && u.pathname === '/log')) { this._try(ip, 'refused: from home Wi-Fi only the log'); this._send(res, 403, 'From this network only the log download works. Level buttons only on the car\'s own Wi-Fi.'); return; }
-        if (home) { this._try(ip, 'ok (log)'); } else { this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress); this._try(ip, 'ok'); }
+        const isLog = req.method === 'GET' && u.pathname === '/log';
+        let full = kind === 'car';
+        if (kind === 'hotspot') {
+            const mac = this.macOf(bare(ip));
+            const a = this.approved;
+            full = !!(a && a.ip === bare(ip) && mac && a.mac === mac);
+            if (!full && !isLog) {
+                if (!this.asking || this.asking.ip !== bare(ip) || this.asking.mac !== mac) this.asking = { ip: bare(ip), mac, at: Date.now() };
+                this.asking.last = Date.now();
+                this._try(ip, 'waiting: press Allow on the car screen');
+                if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, WAIT_PAGE, 'text/html; charset=utf-8'); return; }
+                this._send(res, 403, 'Press Allow on the car screen (Ride Height > Phone) first'); return;
+            }
+        }
+        if (kind === 'home' && !isLog) {
+            this._try(ip, 'home Wi-Fi: log only');
+            if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, LOG_PAGE, 'text/html; charset=utf-8'); return; }
+            this._send(res, 403, 'From this network only the log download works. Level buttons only on the car\'s own Wi-Fi or the phone hotspot the car uses.'); return;
+        }
+        if (full) { this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress) + (kind === 'hotspot' ? ' (hotspot)' : ''); this._try(ip, 'ok'); } else { this._try(ip, 'ok (log)'); }
         if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, PAGE, 'text/html; charset=utf-8'); return; }
         if (req.method === 'GET' && u.pathname === '/log' && this.actions.log) {
             res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8',
@@ -171,6 +227,12 @@ class PhoneServer {
 }
 
 // The page: one file, no outside resources. Polls the state every second; a level needs a 1.5 s hold.
+const SMALL = (body, refresh) => '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + (refresh ? '<meta http-equiv="refresh" content="2">' : '') + '<title>Ride Height</title><style>body{margin:0;background:#000;color:#f2f2f2;font:17px system-ui,sans-serif}'
+    + 'main{max-width:560px;margin:0 auto;padding:24px 16px}h1{font-weight:400;font-size:22px}p{color:#8c9099}a{display:block;padding:14px;border:1px solid #3a3d44;border-radius:6px;background:#1c1f24;color:#f2f2f2;text-align:center;text-decoration:none;font-weight:600}</style></head><body><main>'
+    + body + '</main><script>var a=document.getElementById("log");if(a)a.href="/log"+location.search</script></body></html>';
+const WAIT_PAGE = SMALL('<h1>Ride Height</h1><p>This phone is the car\'s hotspot. To change levels from it, press <b>Allow</b> on the car screen (Ride Height &gt; Phone) once. This page opens by itself after that.</p><a id="log" href="#">Download the level test log</a>', true);
+const LOG_PAGE = SMALL('<h1>Ride Height</h1><p>From this Wi-Fi only the level test log can be downloaded. Levels can be changed only from a phone on the car\'s own Wi-Fi, or from the phone whose hotspot the car uses.</p><a id="log" href="#">Download the level test log</a>', false);
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="theme-color" content="#000000"><title>Ride Height</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#f2f2f2;font:16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -232,4 +294,4 @@ $('log').href='/log?t='+encodeURIComponent(T);
 poll();setInterval(poll,1000);
 </script></body></html>`;
 
-module.exports = { ownAddresses, homePeer, PhoneServer, allowedPeer, PORTS, PAGE };
+module.exports = { ownAddresses, homePeer, defaultGateway, arpMac, PhoneServer, allowedPeer, PORTS, PAGE };

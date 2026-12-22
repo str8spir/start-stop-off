@@ -271,9 +271,10 @@ mgu.run({
         let addrs = [], addrAt = 0;
         let qrLog = false;
         const drawPhone = (cv, t) => {
-            const logUrl = phone.logUrl();
-            if (!logUrl) qrLog = false;
-            const url = qrLog ? logUrl : phone.url();
+            const netUrl = phone.netUrl();
+            if (!netUrl) qrLog = false;
+            const url = qrLog ? netUrl : phone.url();
+            const ask = phone.asking && Date.now() - (phone.asking.last || phone.asking.at) < 30000 ? phone.asking : null;
             const box = 380, x0 = 40, y0 = P.TOP + 10;
             if (url) {
                 if (qrFor !== url) { qrFor = url; qrCode = qr.encode(Buffer.from(url), { version: 4, ecl: 'M' }); }
@@ -293,10 +294,10 @@ mgu.run({
             }
             const tx = x0 + box + 40, tw = W - tx - 40;
             P.status(cv, t, tx, y0, tw, 176, {
-                title: qrLog ? 'Level test log on home Wi-Fi (download only)' : 'Phone page',
-                state: qrLog ? 'Phone on the same Wi-Fi as the car, then scan' : url ? (phone.phoneSeen() ? 'Phone connected (' + phone.peer + ')' : 'Scan the code with your phone') : (phone.server ? 'Starting…' : 'Off'),
+                title: ask ? 'The phone hotspot wants to change levels' : qrLog ? 'Phone hotspot / home Wi-Fi' : 'Car\'s own Wi-Fi',
+                state: ask ? 'Allow ' + ask.ip + '?' : qrLog ? 'Phone on the network the car uses, then scan' : url ? (phone.phoneSeen() ? 'Phone connected (' + phone.peer + ')' : 'Scan the code with your phone') : (phone.server ? 'Starting…' : 'Off'),
                 color: url ? null : 'dim',
-                sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port + (qrLog ? ' · level buttons only on the car\'s own Wi-Fi' : '') : (phone.error || 'Switch it on below or in Settings'),
+                sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port + (ask ? ' · press Allow only if that is your phone, next to the car' : qrLog ? ' · levels only from the hotspot phone (after Allow), else the log' : '') : (phone.error || 'Switch it on below or in Settings'),
                 badge: stop.on ? { text: 'Stop all', color: 'crit' } : settings.get('armed') ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
             });
             if (!addrAt || Date.now() - addrAt > 5000) { addrAt = Date.now(); addrs = ownAddresses(); }
@@ -305,13 +306,16 @@ mgu.run({
                 'Car addresses: ' + (addrs.length ? addrs.join(' · ') : 'none found'),
                 lt ? 'Phone tries: ' + phone.tries + ' · last from ' + lt.ip + ', ' + lt.verdict + ', ' + Math.round((Date.now() - lt.at) / 1000) + ' s ago'
                     : (url ? 'No phone has reached the page yet' : ''),
-                'Phone on the car\'s Wi-Fi (hotspot or wireless Android Auto). Nothing arrives? Turn mobile data and VPN off.',
+                qrLog ? 'Car uses your phone\'s hotspot for internet: scan with THAT phone, then press Allow here once.' : 'Phone on the car\'s Wi-Fi (wireless Android Auto). Nothing arrives? Turn mobile data and VPN off.',
                 'A level needs a 1.5 s hold, same guards. Keep clear of the wheels and from under the car.',
             ].forEach((line, i) => P.note(cv, t, tx + 4, y0 + 214 + i * 32, tw, line));
-            P.actions(cv, t, tx, y0 + 350, tw, 56, [
+            P.actions(cv, t, tx, y0 + 350, tw, 56, ask ? [
+                { label: 'Allow this phone', run: () => phone.approve(), key: 'ph-allow', primary: true },
+                { label: 'Refuse', run: () => phone.refuse(), key: 'ph-refuse' },
+            ] : [
                 { label: phoneOn() ? 'Switch the phone page off' : 'Switch the phone page on', run: () => ctx.settings.set('phone', !phoneOn(), 'user'), key: 'ph', primary: !phoneOn() },
                 { label: 'New code', run: () => { phone.stop(); phoneSync(); }, key: 'ph-new', busy: !phoneOn() },
-                { label: qrLog ? 'Show the level code' : 'Log code for home Wi-Fi', run: () => { qrLog = !qrLog; }, key: 'ph-log', busy: !logUrl },
+                { label: qrLog ? 'Code for the car\'s own Wi-Fi' : 'Code for phone hotspot / home Wi-Fi', run: () => { qrLog = !qrLog; }, key: 'ph-log', busy: !netUrl },
             ]);
         };
         ctx.loop('MAIN', 4, async () => {

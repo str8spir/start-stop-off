@@ -326,7 +326,8 @@ test('phone page from home Wi-Fi: log download only, never the level buttons', a
     const log = await call('GET', '/log?t=' + t);
     assert.strictEqual(log.st, 200); assert.strictEqual(log.body, 'LOG TEXT');
     assert.strictEqual((await call('GET', '/log?t=bad')).st, 403);
-    assert.strictEqual((await call('GET', '/?t=' + t)).st, 403);
+    const lp = await call('GET', '/?t=' + t);
+    assert.strictEqual(lp.st, 200); assert.ok(/only the level test log/.test(lp.body) && !/Hold a level/.test(lp.body));
     assert.strictEqual((await call('GET', '/api/state?t=' + t)).st, 403);
     assert.strictEqual((await call('POST', '/api/level?t=' + t)).st, 403);
     assert.deepStrictEqual(asked, []);
@@ -344,6 +345,41 @@ test('LevelControl: speed unknown is fine while the car is not ready to drive (e
     assert.ok(/Speed unknown/.test(lc.gate()));
     parked = true;
     assert.strictEqual(lc.gate(), null);
+});
+
+test('phone hotspot: only the gateway phone, only after Allow on the car screen, bound to its MAC', async () => {
+    const { PhoneServer, defaultGateway, arpMac } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    const fsx = { readFileSync: (f) => (f === '/proc/net/route'
+        ? 'Iface\tDestination\tGateway \tFlags\nwlan0\t0001A8C0\t00000000\t0001\nwlan0\t00000000\t0101A8C0\t0003\n'
+        : 'IP address HW type Flags HW address Mask Device\n192.168.1.1 0x1 0x2 AA:BB:CC:00:11:22 * wlan0\n') };
+    assert.deepStrictEqual(defaultGateway(fsx), { iface: 'wlan0', ip: '192.168.1.1' });
+    assert.strictEqual(arpMac('192.168.1.1', fsx), 'aa:bb:cc:00:11:22');
+    let mac = 'aa:bb:cc:00:11:22';
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '172.16.222.97', homeAddress: () => '192.168.1.50', gateway: () => ({ iface: 'wlan0', ip: '192.168.1.1' }),
+        macOf: () => mac, log: { info() {}, warn() {} },
+        actions: { state: () => ({ ok: 1 }), level: async (k) => { asked.push(k); return { ok: true }; }, log: () => 'LOG' } });
+    assert.ok(await ph.start());
+    const call = (from, method, url) => new Promise((resolve) => {
+        const res = { st: 0, body: '', writeHead(x) { this.st = x; }, end(b) { this.body = String(b || ''); resolve(this); } };
+        ph._req({ method, url, headers: {}, socket: { remoteAddress: from }, setEncoding() {}, on(ev, fn) { if (ev === 'data') fn(JSON.stringify({ level: 'n2' })); if (ev === 'end') fn(); } }, res);
+    });
+    const t = ph.token;
+    const w = await call('192.168.1.1', 'GET', '/?t=' + t);
+    assert.ok(/press <b>Allow<\/b>/.test(w.body), 'waits for Allow');
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 403);
+    assert.ok(ph.asking && ph.asking.ip === '192.168.1.1');
+    assert.strictEqual((await call('192.168.1.7', 'POST', '/api/level?t=' + t)).st, 403, 'another phone on that Wi-Fi never');
+    ph.approve();
+    assert.ok(/Hold a level/.test((await call('192.168.1.1', 'GET', '/?t=' + t)).body));
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 200);
+    assert.deepStrictEqual(asked, ['n2']);
+    assert.strictEqual((await call('192.168.1.7', 'POST', '/api/level?t=' + t)).st, 403, 'still not another phone');
+    mac = 'de:ad:be:ef:00:01';   // another device took the gateway address: Allow again
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 403);
+    assert.deepStrictEqual(asked, ['n2']);
+    ph.stop();
+    assert.strictEqual(ph.approved, null);
 });
 
 test('LevelControl: confirmed (phone hold) skips the second press but not the guards', async () => {
