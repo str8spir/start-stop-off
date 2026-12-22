@@ -85,6 +85,7 @@ class LevelCtl {
         const ctl = this.control && typeof this.control === 'object' ? this.control.targetLevelLevelChange : this.control;
         return {
             armed: this.armed(), pending: this.pending && this.pending.what, held: this.held, busy: this.busy, last: this.last,
+            ok: this.lastOk,
             available: !!(this.sub && this.sub.proxy && this.sub.available !== false),
             condition: show(this.condition), control: typeof ctl === 'number' ? (NUM[ctl] || ctl) : show(ctl),
         };
@@ -109,11 +110,13 @@ class LevelCtl {
         if (!TARGETS[what]) throw new Error('unknown level ' + what);
         if (this.busy) return this.state();
         const auto = opts && opts.auto;
+        // confirmed: the phone page's hold-to-confirm stands in for the second press; the gate still applies
+        const confirmed = opts && opts.confirmed;
         if (!auto) {
             const g = this.gate();
-            if (g) { this.pending = null; this.last = g; this._changed(); return this.state(); }
+            if (g) { this.pending = null; this.last = g; this.lastOk = false; this._changed(); return this.state(); }
             const t = this.now();
-            if (!this.pending || this.pending.what !== what || t - this.pending.at > CONFIRM_MS) {
+            if (!confirmed && (!this.pending || this.pending.what !== what || t - this.pending.at > CONFIRM_MS)) {
                 this.pending = { what, at: t };
                 this.last = 'Keep clear of the wheels and under the car. Press ' + NAMES[what] + ' again within ' + Math.round(CONFIRM_MS / 1000) + ' s';
                 this._changed();
@@ -127,8 +130,10 @@ class LevelCtl {
             await this.send(what);
             this.control = TARGETS[what];
             this.held = (what === 'normal' || what === 'none') ? null : what;
-            this.last = (auto ? 'Car moving: asked for Normal by itself. ' : '') + 'Asked for ' + NAMES[what] + ': accepted by the head unit. Watch the heights';
+            this.lastOk = true;
+            this.last = (opts && opts.by ? 'From ' + opts.by + ': ' : '') + (auto ? 'Car moving: asked for Normal by itself. ' : '') + 'Asked for ' + NAMES[what] + ': accepted by the head unit. Watch the heights';
         } catch (e) {
+            this.lastOk = false;
             this.last = (auto ? 'Car moving: Normal ' : NAMES[what] + ' ') + 'failed: ' + (e && e.message || e);
         } finally {
             this.busy = false;

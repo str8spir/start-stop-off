@@ -2,7 +2,7 @@
   "id": "ride_height",
   "title": "Ride Height (probe)",
   "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Ask for a level (Normal, N1-N4) through the head unit's own LevelControl interface, only while stationary, with a second press. Ships disarmed: nothing is sent until you switch on Send commands",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -79,6 +79,12 @@
     {
       "key": "armed",
       "label": "Send commands (off: nothing is sent)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "phone",
+      "label": "Phone page (change the level from a phone on the car's Wi-Fi)",
       "type": "bool",
       "default": false
     },

@@ -280,6 +280,53 @@ test('LevelControl buttons are the car levels 1-5 (N2 = lowest, from the car tes
     assert.strictEqual(NAMES.n2, '1 Loading');
 });
 
+test('phone page: token, car Wi-Fi only, hold-confirmed level goes through the same guards', async () => {
+    const http = require('http');
+    const { PhoneServer, allowedPeer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    assert.ok(allowedPeer('172.16.222.105') && allowedPeer('::ffff:172.16.222.100') && allowedPeer('127.0.0.1'));
+    assert.ok(!allowedPeer('172.16.222.10') && !allowedPeer('192.168.1.5') && !allowedPeer('8.8.8.8'));
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '127.0.0.1', log: { info() {}, warn() {} },
+        actions: { state: () => ({ level: 'Normal (3)', levels: [['n2', '1 Loading']] }), level: async (k) => { asked.push(k); return { ok: true }; } } });
+    assert.ok(await ph.start());
+    const get = (p, body) => new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: ph.port, path: p, method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } }, (res) => {
+            let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, body: d }));
+        });
+        req.on('error', reject); if (body) req.write(JSON.stringify(body)); req.end();
+    });
+    assert.strictEqual((await get('/api/state')).status, 403, 'no token');
+    assert.strictEqual((await get('/api/state?t=wrong')).status, 403);
+    const t = ph.token;
+    assert.ok(ph.url().indexOf('t=' + t) > 0);
+    const page = await get('/?t=' + t);
+    assert.strictEqual(page.status, 200); assert.ok(/Hold a level for 1.5 s/.test(page.body));
+    assert.strictEqual(JSON.parse((await get('/api/state?t=' + t)).body).level, 'Normal (3)');
+    assert.strictEqual((await get('/api/level?t=' + t, { level: 'n2' })).status, 200);
+    assert.deepStrictEqual(asked, ['n2']);
+    ph.stop();
+    assert.strictEqual(ph.url(), null);
+});
+
+test('LevelControl: confirmed (phone hold) skips the second press but not the guards', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    const sent = [];
+    let armed = false, speed = 0;
+    const proxy = {};
+    const signals = { watch: async () => ({ proxy, available: true }), set: async (p, f, v) => { sent.push(v.targetLevelLevelChange); } };
+    const lc = new LevelCtl({ signals, settings: { get: () => armed }, speed: () => speed, log: { info() {}, warn() {} } }).start();
+    await new Promise((r) => setTimeout(r, 5));
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.strictEqual(sent.length, 0, 'not armed: nothing');
+    armed = true; speed = 12;
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.strictEqual(sent.length, 0, 'moving: nothing');
+    speed = 0;
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.deepStrictEqual(sent, ['NIVEAUWECHSEL_NACH_N2']);
+    assert.ok(/From phone/.test(lc.last));
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -309,6 +356,16 @@ test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothi
         await p.press('BTN_PAGE');
         page = await p.frame();
         assert.ok(/every member and the data types/.test(page) || /LevelControl: not readable/.test(page), page);
+        // the Phone tab: off by default, a code once switched on
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/Phone page is off/.test(page), page);
+        p.hu.settings.set('phone', true, 'user');
+        await new Promise((r) => setTimeout(r, 150));
+        page = await p.frame();
+        assert.ok(/Scan the code with your phone/.test(page), page);
+        p.hu.settings.set('phone', false, 'user');
+        await new Promise((r) => setTimeout(r, 30));
         assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
     } finally { p.done(); }
 });

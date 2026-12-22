@@ -8,7 +8,7 @@ Three small apps for the BMW iDrive 7 head unit (MGU), installed from the
 | | App | What it does | Latest |
 |---|---|---|---|
 | <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.0](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.0) |
-| <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
+| <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.6.0](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.6.0) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
 
 All three use the same drawn screen as M Vitals and Redline, ship **disarmed** (nothing is sent to the car until you
@@ -119,6 +119,14 @@ Normal, + = lower).
 - Guards: disarmed until **Send commands** is on, only while stationary (3 km/h or less), a second press within 6 s,
   and Normal by itself once the car moves after another level. **Keep clear of the wheels while the car moves.**
 - **Full text** tab: everything the app reads, in pages, plus a recorder, so one photo shows a whole page.
+- **Phone** tab (0.6.0): with Settings > **Phone page** on, the car screen shows a QR code. A phone on the car's Wi-Fi
+  (wireless Android Auto / CarPlay or the car's hotspot) opens a page with the level, the four heights and the five
+  level buttons; a level needs a 1.5 s hold and every guard above still applies. Only the car's Wi-Fi can connect
+  (TCP 9874, one of the ports BMW's firewall leaves open there, per
+  [nhocleopro/hud-widgets](https://github.com/nhocleopro/hud-widgets)' measurements), each code has its own random
+  token, and nothing works over the internet or once the car is asleep.
+
+  <img src="docs/images/ride-height-phone-0.6.0.png" width="260"> <img src="docs/images/ride-height-phone-tab-0.6.0.png" width="560">
 
 Identifiers from BMW's VDP_G11 SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd);
 the unit's address from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)' ECU map.
