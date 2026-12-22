@@ -1,7 +1,8 @@
 # start-stop-off
 
 Three small apps for the BMW iDrive 7 head unit (MGU), installed from the
-[MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for and tested on an X5 xDrive45e (G05).
+[MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for an X5 xDrive45e (G05); each app's section says what
+has been tried in the car.
 
 ![Our apps](docs/images/our-apps.png)
 
@@ -11,8 +12,9 @@ Three small apps for the BMW iDrive 7 head unit (MGU), installed from the
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
 
-All three use the same drawn screen as M Vitals and Redline, ship **disarmed** (nothing is sent to the car until you
-switch on **Send commands**) and have **Stop all** in their settings. Our other apps:
+All three use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
+changes anything in the car until you switch it on: Start/Stop Off and Ride Height with **Send commands**, Display
+Brightness with **Day boost**. Until then they only read. Our other apps:
 [Maps on cluster (fast)](https://github.com/str8spir/fast-maps-cluster) and
 [Cluster+ (tuned) and HUD ramp](https://github.com/str8spir/cluster-plus-tuned).
 
@@ -27,7 +29,8 @@ and the MGU Store ([robertnisipeanu/mgu-store](https://github.com/robertnisipean
 
 1. In the Store, add a source: **GitHub**, `str8spir/start-stop-off`, channel **Releases**.
 2. Install the apps you want. They start with the head unit; open them from the apps menu.
-3. Each one starts disarmed: open its **Settings** tab and switch on **Send commands** when you're ready.
+3. When you're ready, open the app's **Settings** tab and switch on **Send commands** (Start/Stop Off, Ride Height)
+   or **Day boost** (Display Brightness).
 
 Use at your own risk: these apps send diagnostic requests to the car's control units.
 
@@ -38,6 +41,10 @@ Use at your own risk: these apps send diagnostic requests to the car's control u
 Switches the engine's **auto start/stop (MSA) off with one press**, and back to normal with another, without having
 to be in Sport. **Switch start/stop off at every start** (setting, off by default) does it once per drive, a few
 seconds after the car is ready to drive. Pressing Back to normal stops it until the next drive.
+
+**In the car so far (X5 xDrive45e, 0.2.0):** the engine unit (index `0F2020`) refused the start/stop status read, so
+the Off button had nothing to switch, and Battery Control did not start the engine in P. 0.2.1 asks again in the
+extended session; there is no car result for that yet.
 
 ### What it sends
 
@@ -118,6 +125,8 @@ Normal, + = lower).
   and 3 (Normal) are confirmed; 2, 4 and 5 still need a check.
 - Guards: disarmed until **Send commands** is on, only while stationary (3 km/h or less), a second press within 6 s,
   and Normal by itself once the car moves after another level. **Keep clear of the wheels while the car moves.**
+- **Low / Normal / High (DC11)** send BMW's own diagnostic job instead (2E DC11). The X5 xDrive45e's unit rejected it
+  in the car, so use the level buttons there.
 - **Full text** tab: everything the app reads, in pages, plus a recorder, so one photo shows a whole page.
 
 Identifiers from BMW's VDP_G11 SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd);
