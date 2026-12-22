@@ -14,10 +14,15 @@
  *
  * When (setting "mode"):
  *   off     nothing is written (the default); if a boost is on, the car's own block is written back once
- *   auto    boosted while the car's day / night signal says day; back to the car's own at night or on an invalid
- *           or missing signal
+ *   auto    boosted only while the car's day / night signal says day AND the headlights are not on; back to the
+ *           car's own at night, with the headlights on, or on an invalid or missing signal
  *   always  boosted whatever the signal
  * Nothing is sent once the car is locked and left (diag.js).
+ *
+ * Staying right (0.5.0, after a car report of a boost left on at night): check() reads the curve back and writes
+ * again whenever RAM is not what is wanted (a write that failed, a link that was busy), so a missed write-back is
+ * retried; and capture() never takes a boosted curve for the car's own (looksBoosted(): Y1 at one of our day levels),
+ * it then uses the car's own curve saved the first time it was seen (store.loadStock), or BMW's G05 values.
  *
  *   const b = new Boost({ link, settings, log, store });
  *   await b.capture();        // read 4010: the car's own block
@@ -30,6 +35,8 @@ const LEN = 32;
 const FULL = 0x7F00;
 const LEVELS = [20, 30, 40, 50, 60, 70, 80, 100];
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
+/** BMW's own Y1 / Y2 on a G05 (Sorin's X5 45e, HU SGBD 0F25B0): the fallback when only a boosted curve is known. */
+const STOCK_Y1 = 0x0145, STOCK_Y2 = 0x2710;
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The car's block with the dark end of the curve raised to pct % of Y3 (never lower than the car's own). */
@@ -45,6 +52,22 @@ function boosted(orig, pct) {
     return b;
 }
 
+const yAt = (b, i) => (b[i] << 8) | b[i + 1];
+/** A curve whose Y1 sits exactly at one of our day levels was written by this app, not by BMW. */
+function looksBoosted(b) {
+    if (!b || b.length < LEN) return false;
+    const y3 = yAt(b, 10) || FULL, y1 = yAt(b, 6);
+    return LEVELS.some((l) => y1 === Math.round(y3 * l / 100));
+}
+/** A boosted curve with Y1 / Y2 put back to BMW's G05 values (Y2 only where it too sits at a day level). */
+function unboost(b) {
+    const o = b.slice(0, LEN), y3 = yAt(o, 10) || FULL;
+    const set = (i, v) => { o[i] = v >> 8; o[i + 1] = v & 0xFF; };
+    set(6, STOCK_Y1);
+    if (LEVELS.some((l) => yAt(o, 8) === Math.round(y3 * l / 100))) set(8, STOCK_Y2);
+    return o;
+}
+
 class Boost {
     constructor(o) {
         this.link = o.link;
@@ -54,6 +77,7 @@ class Boost {
         this.orig = null;        // the car's own block
         this.written = null;     // what we last wrote (null: the car's own is in place)
         this.night = null;       // 'day' | 'night' | null (unknown)
+        this.lights = null;      // true: headlights on, false: off, null: not known
         this.last = 'Nothing written';
         this.listeners = [];
         this.chain = Promise.resolve();
@@ -63,7 +87,8 @@ class Boost {
     onChange(fn) { this.listeners.push(fn); }
     _changed() { this.listeners.forEach((fn) => { try { fn(this.state()); } catch (e) { this.log.warn('boost listener: ' + e); } }); }
     state() {
-        return { mode: this.mode(), level: this.level(), dayNight: this.night, on: !!this.written, last: this.last, captured: !!this.orig };
+        return { mode: this.mode(), level: this.level(), dayNight: this.night, lights: this.lights, on: !!this.written, last: this.last,
+            captured: !!this.orig, fixed: !!this.fixed };
     }
     mode() { const m = this.settings.get('mode'); return m === 'auto' || m === 'always' ? m : 'off'; }
     level() { const l = Number(this.settings.get('dayLevel')); return LEVELS.indexOf(l) >= 0 ? l : 50; }
@@ -75,7 +100,7 @@ class Boost {
     wanted() {
         if (this.stopped) return null;
         const m = this.mode();
-        if (m === 'always' || (m === 'auto' && this.night === 'day')) return boosted(this.orig, this.level());
+        if (m === 'always' || (m === 'auto' && this.night === 'day' && this.lights !== true)) return boosted(this.orig, this.level());
         return null;
     }
 
@@ -108,16 +133,48 @@ class Boost {
         const now = await this._read();
         if (!now) { this.last = 'Could not read the screen\'s curve (4010)'; this._changed(); return false; }
         const saved = this.store.load();
-        if (saved && saved.orig && saved.written && same(now, saved.written) && saved.orig.length === LEN) {
+        if (saved && saved.orig && saved.written && same(now, saved.written) && saved.orig.length === LEN && !looksBoosted(saved.orig)) {
             this.orig = saved.orig; this.written = now;
+        } else if (looksBoosted(now)) {
+            // our boost is in RAM but the note of it is gone: never take it for the car's own
+            const stock = this.store.loadStock ? this.store.loadStock() : null;
+            this.orig = stock && stock.length === LEN && !looksBoosted(stock) ? stock : unboost(now);
+            this.written = now; this.fixed = true;
+            this.log.info('boost: a boosted curve was in RAM with no note of it; the car\'s own is taken from ' + (stock ? 'the saved copy' : 'BMW\'s G05 values'));
         } else {
             this.orig = now; this.written = null;
+            if (this.store.saveStock) this.store.saveStock(now);
         }
         this._changed();
         return true;
     }
 
     dayNight(v) { this.night = v === 'day' || v === 'night' ? v : null; return this.apply(); }
+
+    /** The headlights: true on (night: the car's own curve in Auto), false off, null not known. */
+    headlights(on) {
+        const v = on === true || on === false ? on : null;
+        if (v === this.lights) return this.chain;
+        this.lights = v;
+        return this.apply();
+    }
+
+    /**
+     * Read the curve back and write again if RAM isn't what is wanted (a failed or lost write). Cheap: one read, and a
+     * write only on a difference. Called every few seconds by main.js.
+     */
+    check() {
+        this.chain = this.chain.then(async () => {
+            if (!this.orig) return;
+            const want = this.wanted() || this.orig;
+            const now = await this._read();
+            if (!now || same(now, want) || (this.stuckFor && same(this.stuckFor, want))) return;
+            this.log.info('boost: RAM differs from what is wanted, writing again');
+            this.forced = true;
+            await this._apply();
+        }).catch((e) => this.log.warn('boost check: ' + e));
+        return this.chain;
+    }
 
     /** Bring RAM to what is wanted (queued, one at a time). */
     apply() {
@@ -129,7 +186,8 @@ class Boost {
         if (!this.orig) return;
         const want = this.wanted();
         const target = want || this.orig;
-        if (want ? same(this.written, want) : !this.written) return;
+        if (!this.forced && (want ? same(this.written, want) : !this.written)) return;
+        this.forced = false;
         let r = await this._send(DID.concat(target));
         if (!r.ok && (r.nrc === 0x22 || r.nrc === 0x7F || r.nrc === 0x7E || r.nrc === 0x33)) {
             // BMW's tools run STEUERN jobs in the extended session: once more there
@@ -141,6 +199,7 @@ class Boost {
         this.written = want ? (back || want) : null;
         this.store.save(want ? { orig: this.orig, written: this.written } : null);
         const ok = !back || same(back, target);
+        this.stuckFor = ok ? null : target;   // the screen keeps it its own way: don't write it again every check
         this.last = (want ? 'Day level ' + this.level() + ' % on' : 'Car\'s own curve back') + (ok ? '' : ' (read back differs: ' + back.slice(6, 10).map(hex).join(' ') + ')')
             + ' at ' + new Date().toTimeString().slice(0, 5);
         this.log.info('boost: ' + this.last);
@@ -148,4 +207,4 @@ class Boost {
     }
 }
 
-module.exports = { Boost, boosted, LEVELS, LEN, HU_ADDR };
+module.exports = { Boost, boosted, looksBoosted, unboost, LEVELS, LEN, HU_ADDR, STOCK_Y1, STOCK_Y2 };

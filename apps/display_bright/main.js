@@ -39,8 +39,12 @@ function serial(link) {
 /** The car's own block and our last write, kept across app restarts (not head-unit restarts: RAM is reset then). */
 function fileStore(dir, log) {
     const f = path.join(dir || '/tmp', 'boost.json');
+    // the car's own curve as first seen unboosted: kept for good (the fallback if a boosted curve is ever found alone)
+    const stockFile = path.join(dir || '/tmp', 'stock-curve.json');
     return {
         load() { try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return j && j.boot === bootId() ? j : null; } catch (e) { return null; } },
+        loadStock() { try { const j = JSON.parse(fs.readFileSync(stockFile, 'utf8')); return Array.isArray(j) ? j : null; } catch (e) { return null; } },
+        saveStock(b) { try { fs.writeFileSync(stockFile, JSON.stringify(b)); } catch (e) { log.warn('boost stock: ' + e); } },
         save(v) {
             try { if (v) fs.writeFileSync(f, JSON.stringify(Object.assign({ boot: bootId() }, v))); else if (fs.existsSync(f)) fs.unlinkSync(f); }
             catch (e) { log.warn('boost store: ' + e); }
@@ -55,6 +59,21 @@ function bootId() {
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const pc = (x) => (typeof x === 'number' ? x + ' %' : '?');
 const DAY_NIGHT = { KEINE_AENDERUNG: 'no change', TAG: 'day', NACHT: 'night', SIGNAL_UNGUELTIG: 'invalid', 0: 'no change', 1: 'day', 2: 'night', 3: 'invalid' };
+
+/**
+ * The light status object -> true (headlights on), false (off), null (no headlight field known). Low beam / main beam
+ * count, whatever the car calls them; daytime running lights and the flasher don't.
+ */
+const HEAD = /low|abblend|dipped|fahrlicht|headl|beam|fern|positi|stand|park/i, NOT_HEAD = /day|tag|drl|flash|lichthupe|indicat|blink|fog|nebel|brake|brems|revers|rueck/i;
+function headlightsOn(v) {
+    if (!v || typeof v !== 'object') return null;
+    const keys = Object.keys(v).filter((k) => HEAD.test(k) && !NOT_HEAD.test(k));
+    if (!keys.length) return null;
+    return keys.some((k) => {
+        const x = v[k];
+        return x === true || x === 1 || (typeof x === 'string' && /^(ON|EIN|AN|AKTIV|ACTIVE|TRUE)/i.test(x));
+    });
+}
 
 /** The light status object -> the fields that are on, short (whatever the car names them). */
 function lightsOn(v) {
@@ -90,7 +109,7 @@ mgu.run({
         const cluster = new Cluster({ link, log });
         const boost = new Boost({ link, settings, log, store: fileStore(ctx.dataDir, log) });
         if (ctx.onPanic) ctx.onPanic((on) => { stop.on = !!on; log.info('stop all: ' + (on ? 'on' : 'off')); boost.apply(); });
-        let dayNight = '?', lights = '?';
+        let dayNight = '?', lights = '?', lightKeys = '?';
         const subs = [];
         const watch = (iface, handlers, what) => Promise.resolve(signals.watch(iface, '1', handlers, log))
             .then((s) => { subs.push(s); }).catch((e) => log.warn(what + ': ' + e));
@@ -102,7 +121,11 @@ mgu.run({
             },
         }, 'day / night');
         watch('de.bmw.infotainment.vehicle.Vehicle2', {
-            statusLightStatus: (v) => { lights = lightsOn(v); },
+            statusLightStatus: (v) => {
+                lights = lightsOn(v);
+                lightKeys = v && typeof v === 'object' ? Object.keys(v).map((k) => k + '=' + JSON.stringify(v[k])).join(', ') : String(v);
+                boost.headlights(headlightsOn(v));
+            },
         }, 'light status');
         ctx.settings.onChange(() => boost.apply());
 
@@ -137,7 +160,9 @@ mgu.run({
                 'Cluster light sensor (what the screen is told): ' + (i ? pc(i.clusterSensorPct) + ', damping ' + (i.damping === null ? '?' : i.damping) : '?'),
                 'Screen\'s own light sensor: ' + (n ? n.lux + ' lux, backlight ' + (n.tempC === null ? '?' : n.tempC + ' °C') : '?'),
                 'Dimmer wheel / brightness offset: ' + (i ? pc(i.wheelPct) + ' / ' + pc(i.offsetPct) + ', display ' + i.activation : '?'),
-                'Car\'s day / night signal: ' + dayNight + '. Lights on: ' + lights,
+                'Car\'s day / night signal: ' + dayNight + '. Lights on: ' + lights + '. Headlights for Auto: '
+                    + (b.lights === true ? 'on (car\'s own curve)' : b.lights === false ? 'off' : 'not known'),
+                'Light status as the car sends it: ' + lightKeys,
                 'Dimming curve in RAM (X1 X2 X3 / Y1 Y2 Y3): ' + (d ? [d.x1, d.x2, d.x3].map(word).join(' ') + ' / ' + [d.y1, d.y2, d.y3].map(word).join(' ')
                     + ', offset range ' + d.minOffsetBrig + '-' + d.maxOffsetBrig : '?'),
                 '# Raw answers (newest first)',
@@ -165,15 +190,16 @@ mgu.run({
                 { label: 'Cluster light sensor', value: i ? pc(i.clusterSensorPct) : null },
                 { label: 'Screen light sensor', value: n ? n.lux + ' lux' : null },
                 { label: 'Dimmer wheel / offset', value: i ? pc(i.wheelPct) + ' / ' + pc(i.offsetPct) : null },
-                { label: 'Day / night', value: dayNight === '?' ? null : dayNight },
+                { label: 'Day / night · lights', value: (dayNight === '?' ? '?' : dayNight) + ' · ' + (b.lights === true ? 'on' : b.lights === false ? 'off' : '?') },
             ]);
             P.tiles(cv, t, x, P.TOP + 300, W - 48, 96, [
                 { label: 'Dimming curve (RAM) X / Y', value: d ? [d.x1, d.x2, d.x3].map(word).join(' ') + ' / ' + [d.y1, d.y2, d.y3].map(word).join(' ') : null },
                 { label: 'Screen unit' + (live ? ' (live, every 2 s)' : ''), value: s.busy && !live ? 'Reading…' : '0x' + hex(s.addr) + ' · SGBD ' + (s.sgbd || '?') },
             ]);
             P.actions(cv, t, x, P.TOP + 412, W - 48, 52, [
+                { label: b.mode === 'off' ? 'Car\'s own (on)' : 'Car\'s own now', run: () => setMode('off'), key: 'own', primary: b.mode !== 'off', busy: b.mode === 'off' },
                 { label: 'Read again', run: read, key: 'read', busy: s.busy },
-                { label: 'Find the screen (ask every unit)', run: find, key: 'find', busy: s.busy },
+                { label: 'Find the screen', run: find, key: 'find', busy: s.busy },
                 { label: 'Cluster', run: () => flip(1), key: 'clu' },
                 { label: 'Raw answers', run: () => flip(2), key: 'raw' },
             ]);
@@ -216,6 +242,9 @@ mgu.run({
             await ui.image('MAIN_GFX', cv);
         });
 
+        // every 10 s: the curve in RAM read back; written again if it isn't what is wanted (a failed write-back)
+        const guard = setInterval(() => { if (link.available) boost.check(); }, 10000);
+        if (guard.unref) guard.unref();
         const tick = setInterval(() => {
             if (!ui.isVisible('MAIN') || !probe.state().liveAt) { live = false; return; }
             live = true;
@@ -230,6 +259,6 @@ mgu.run({
         };
         raw.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); cluster.stop(); cluster.watch(false); boost.giveBack(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); };
+        ctx.stop = () => { clearInterval(tick); clearInterval(guard); cluster.stop(); cluster.watch(false); boost.giveBack(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); };
     },
 });

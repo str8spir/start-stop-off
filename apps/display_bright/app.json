@@ -2,7 +2,7 @@
   "id": "display_bright",
   "title": "Display Brightness",
   "description": "Keeps the head-unit screen from dimming too far by day behind tinted windows: Day boost raises the dark end of the screen's dimming curve (BMW's 2E 4010, in RAM only, back at every restart), off by default, Auto follows the car's day / night signal. Also shows the cluster light sensor, the screen's own sensor and the curve, live. Cluster page: a read-only hunt for a live cluster brightness control (coding blocks, identifier scan, watch for changes)",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",

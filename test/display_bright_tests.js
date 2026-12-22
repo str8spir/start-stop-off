@@ -107,7 +107,7 @@ test('built app (drawn screen, kit hu-stub): page draws without errors, boost sh
 });
 
 // ---- Day boost (boost.js) ----
-const { Boost, boosted } = require(path.join(__dirname, '..', 'apps', 'display_bright', 'boost'));
+const { Boost, boosted, looksBoosted } = require(path.join(__dirname, '..', 'apps', 'display_bright', 'boost'));
 // Sorin's X5 45e, 2026-12-17 (the last 5 bytes were off-screen)
 const CAR = [0x00, 0x00, 0x1F, 0xC0, 0x7F, 0x00, 0x01, 0x45, 0x27, 0x10, 0x7F, 0x00,
     0x0F, 0x0A, 0x01, 0x0A, 0x04, 0x80, 0x07, 0x01, 0x01, 0x64, 0x00, 0x0F, 0x05, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00];
@@ -123,6 +123,7 @@ function fakeScreen(o) {
             if (sid === 0x22 && data[0] === 0x40 && data[1] === 0x10) return [0x62, 0x40, 0x10].concat(st.ram);
             if (sid === 0x2E) {
                 if (o.needExtended && st.session !== 3) return [0x7F, 0x2E, 0x22];
+                if (st.failNext) { st.failNext--; return [0x7F, 0x2E, 0x21]; }
                 st.ram = data.slice(2); return [0x6E, 0x40, 0x10];
             }
             return [0x7F, sid, 0x31];
@@ -260,6 +261,48 @@ test('cluster: stop ends the scan; send refuses a bad identifier', async () => {
     const p = c.scan(); c.stop(); await p;
     assert.ok(c.state().scan.done < 256);
     await assert.rejects(c.send(0x10000));
+});
+
+test('auto: headlights on means the car\'s own curve, even if the signal says day', async () => {
+    const { link, st } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({ mode: 'auto', dayLevel: '50' }) });
+    await b.capture();
+    await b.dayNight('day');
+    assert.ok(b.state().on);
+    await b.headlights(true);
+    assert.deepStrictEqual(st.ram, CAR);
+    await b.headlights(null);
+    assert.ok(b.state().on, 'unknown lights: the signal decides');
+});
+
+test('a failed write-back is retried by check()', async () => {
+    const { link, st } = fakeScreen();
+    const b = new Boost({ link, settings: settingsOf({ mode: 'auto' }) });
+    await b.capture();
+    await b.dayNight('day');
+    st.failNext = 1;
+    await b.dayNight('night');
+    assert.notDeepStrictEqual(st.ram, CAR, 'the write-back failed');
+    await b.check();
+    assert.deepStrictEqual(st.ram, CAR, 'check wrote the car\'s own curve');
+    const n = writes(st).length;
+    await b.check();
+    assert.strictEqual(writes(st).length, n, 'nothing more once RAM is right');
+});
+
+test('a boosted curve in RAM with no note is never taken for the car\'s own', async () => {
+    const { link, st } = fakeScreen();
+    st.ram = boosted(CAR, 50);
+    assert.ok(looksBoosted(st.ram) && !looksBoosted(CAR));
+    const b = new Boost({ link, settings: settingsOf({ mode: 'off' }) });
+    await b.capture();
+    await b.apply();
+    assert.deepStrictEqual(st.ram, CAR, 'BMW\'s G05 Y1 / Y2 back');
+    let stock = null;
+    const store = { load: () => null, save: () => {}, loadStock: () => stock, saveStock: (x) => { stock = x; } };
+    const b2 = new Boost({ link, settings: settingsOf({ mode: 'off' }), store });
+    await b2.capture();
+    assert.deepStrictEqual(stock, CAR, 'the unboosted curve is kept as the stock copy');
 });
 
 (async () => {
