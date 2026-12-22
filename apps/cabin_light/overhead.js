@@ -99,8 +99,8 @@ function reportLines(rep) {
 
 /** A learned map, or an empty one if every number showed the same colour: the closest would always be the same number. */
 function useful(map) {
-    const m = map || {};
-    return new Set(Object.keys(m).map((n) => String(m[n]))).size > 1 ? m : {};
+    const m = map || {}, n = Object.keys(m);
+    return n.length < 2 || new Set(n.map((k) => String(m[k]))).size > 1 ? m : {};
 }
 
 class Overhead {
