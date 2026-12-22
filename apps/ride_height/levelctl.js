@@ -25,10 +25,10 @@ const TARGETS = {
 const NUM = { 0: 'KEIN_NIVEAUWECHSEL', 1: 'NIVEAUWECHSEL_NACH_NORMALNIVEAU', 2: 'NIVEAUWECHSEL_NACH_N1', 3: 'NIVEAUWECHSEL_NACH_N2',
     4: 'NIVEAUWECHSEL_NACH_N3', 5: 'NIVEAUWECHSEL_NACH_N4', 13: 'RESERVIERT_NICHT_VERFUEGBAR', 14: 'RESERVIERT_FEHLER', 15: 'SIGNAL_UNBEFUELLT' };
 // The car's five levels (X5 45e, Sorin): 1 loading, 2 Sport, 3 Normal, 4 raised (to 60 km/h), 5 off-road.
-// Car test 2026-12-19: N2 went to the lowest level (1). So BMW numbers them by steps from Normal:
-// N1 = one down, N2 = two down, N3 = one up, N4 = two up. N1/N3/N4 are still to be confirmed in the car.
-const NAMES = { none: 'No change', n2: '1 Loading', n1: '2 Sport', normal: '3 Normal', n3: '4 Raised', n4: '5 Off-road' };
-const ORDER = ['n2', 'n1', 'normal', 'n3', 'n4', 'none'];
+// Car tests 2026-12-19 and 2026-12-22 (Sorin): N2 = 1 Loading, N3 = 2 Sport, NORMALNIVEAU = 3 Normal,
+// N1 = 4 Raised, N4 = 5 Off-road. All five confirmed in the car (absolute levels, not steps).
+const NAMES = { none: 'No change', n2: '1 Loading', n3: '2 Sport', normal: '3 Normal', n1: '4 Raised', n4: '5 Off-road' };
+const ORDER = ['n2', 'n3', 'normal', 'n1', 'n4', 'none'];
 const CONFIRM_MS = 6000, STILL_KMH = 3, MOVING_KMH = 10;
 
 const show = (v) => {

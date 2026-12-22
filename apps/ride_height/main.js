@@ -65,8 +65,8 @@ mgu.run({
         });
 
         // ---- the phone page (phone.js): off unless Settings > Phone page is on ----
-        const nowKey = (lv) => (!lv ? null : /lowest/.test(lv.name) ? 'n2' : /Sport/.test(lv.name) ? 'n1' : /Normal/.test(lv.name) ? 'normal'
-            : /raised/.test(lv.name) ? 'n3' : 'n4');
+        const nowKey = (lv) => (!lv ? null : /lowest/.test(lv.name) ? 'n2' : /Sport/.test(lv.name) ? 'n3' : /Normal/.test(lv.name) ? 'normal'
+            : /raised/.test(lv.name) ? 'n1' : 'n4');
         const phone = new PhoneServer({
             log,
             actions: {

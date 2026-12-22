@@ -20,7 +20,7 @@ const LEVEL = { 1: '1 Loading', 2: '2 Sport', 3: '3 Normal', 4: '4 Raised', 5: '
 // Sorin's sequence: from Normal down to 2, down to 1, back up to 2, 3, then up to 4, 5, and back down to 4, 3
 const STEPS = [[3, 2], [2, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 4], [4, 3]];
 const METHODS = ['car', 'normal', 'n1', 'n2', 'n3', 'n4'];
-const METHOD_NAME = { car: 'Car switch', normal: 'App: NORMALNIVEAU', n1: 'App: N1', n2: 'App: N2', n3: 'App: N3', n4: 'App: N4' };
+const METHOD_NAME = { car: 'Car switch', normal: 'App: 3 Normal', n1: 'App: N1 (4)', n2: 'App: N2 (1)', n3: 'App: N3 (2)', n4: 'App: N4 (5)' };
 const MAX_S = 120;
 
 const avg = (h) => (h && h.length >= 4 ? Math.round(((h[0] + h[1] + h[2] + h[3]) / 4) * 10) / 10 : null);
