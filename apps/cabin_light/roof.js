@@ -6,7 +6,8 @@
  *   colour modules   on the two ambient LIN buses (lib/upstream/lin.js): red, green and blue each. The places in the
  *                    roof: the panoramic roof's light strips (Sky Lounge), the light blades, and some newer cars' hubs.
  *   lamp units       INNENLICHTEINHEIT ILE1..5, the units with the reading and cabin lamps: BMW describes on / off for
- *                    each lamp (reading left / right, cabin, welcome, ambient), and no colour.
+ *                    each lamp (reading left / right, cabin, welcome, ambient), and no colour. The ambient
+ *                    ones do have a colour in the car: BMW's menu colour (overhead.js).
  *
  * check() asks the body module for the status of each lamp unit (routine INNENLICHT_ILE, 31 01 A621 <unit>, whose only
  * argument is which unit): nothing is switched. Only when pressed.

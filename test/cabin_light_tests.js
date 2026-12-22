@@ -9,6 +9,7 @@ const { kitPage } = require('./kit_page');
 const APP = path.join(__dirname, '..', 'apps', 'cabin_light');
 const { Colours, profileOf, clean, stepBright } = require(path.join(APP, 'colours'));
 const { Roof, roofLights, unnamed, parseUnit, unitWords } = require(path.join(APP, 'roof'));
+const { Overhead, nearest, slotOf } = require(path.join(APP, 'overhead'));
 const { Lights } = require(path.join(APP, 'lib', 'upstream', 'lights'));
 
 const log = { info: () => {}, warn: () => {}, error: () => {} };
@@ -117,6 +118,62 @@ test('overhead check: asks the five lamp units for their status, writes nothing'
     assert.ok(/refused/.test(unitWords(u[2])));
     assert.strictEqual(parseUnit([0x7f, 0x31, 0x31]), null);
     assert.strictEqual(r.lights.held, false); r.done();
+});
+// ---- the small lights next to the reading lamps (overhead.js) ----
+const BMW = { 1: [144, 224, 144], 2: [215, 110, 20], 3: [147, 26, 1], 4: [0, 32, 254], 5: [16, 254, 50], 6: [120, 60, 254] };
+/** A car whose menu has the colours 1-6: a set is taken after a moment, and the footwells show it. */
+async function menuCar(saved) {
+    const r = await rig([[0x05], [0x01, 0x15]]);
+    const st = { slot: 2, sets: [], saved: saved || null, handlers: null }, phys = r.bdc.diag.physical;
+    r.bdc.diag.physical = async (at, sid, d, ...x) => {
+        const a = await phys(at, sid, d, ...x);
+        if (sid === 0x22 && d[0] === 0xe3 && d[1] === 0xd1) { const c = BMW[st.slot]; a[4] = c[2]; a[5] = c[1]; a[6] = c[0]; }
+        return a;
+    };
+    const say = () => st.handlers.statusAmbientLightInteriorColour({ statusMenuAmbientePanoramicRoofInteriorLighting: 'FARBAUSWAHL_' + st.slot });
+    const signals = {
+        async watch(i, n, h) { st.handlers = h; setTimeout(say, 1); return { proxy: {}, shutdown() {} }; },
+        async set(p, f, v) { const n = slotOf(v.controlMenuAmbientePanoramicRoofInteriorLighting); st.sets.push(n); if (BMW[n]) { st.slot = n; setTimeout(say, 2); } },
+    };
+    const o = new Overhead({ signals, diag: r.bdc.diag, lights: r.lights, log, gapMs: 0, settleMs: 5, takeMs: 100,
+        store: { load: () => st.saved, save: (v) => { st.saved = JSON.parse(JSON.stringify(v)); } } });
+    r.colours.overhead = o; o.onLearned = () => r.colours.again();
+    await o.start(); await wait(10);
+    return Object.assign(r, { o, st, menu(n) { st.slot = n; say(); }, end() { o.stop(); r.done(); } });
+}
+test('overhead: nothing set before the colours are learned', async () => {
+    const r = await menuCar(); r.colours.set('always', RED); await wait(30);
+    assert.deepStrictEqual(r.st.sets, []); r.end();
+});
+test('overhead: learns the menu colours from the footwells, puts the driver\'s own back', async () => {
+    const r = await menuCar(); await r.o.learn(); await wait(20);
+    assert.deepStrictEqual(r.o.map, BMW); assert.strictEqual(r.st.slot, 2); assert.strictEqual(r.o.own, 2);
+    assert.strictEqual(r.lights.held, false); r.end();
+});
+test('overhead: learning stopped keeps what was known and puts the colour back', async () => {
+    const r = await menuCar({ map: { 4: [0, 32, 254] }, own: 2 }); const p = r.o.learn(); await wait(40); r.o.cancel(); await p;
+    assert.deepStrictEqual(Object.keys(r.o.map), ['4']); assert.strictEqual(r.st.slot, 2); r.end();
+});
+test('overhead: closest colour with the look; one picked by hand wins; the car\'s own puts the driver\'s back', async () => {
+    const r = await menuCar({ map: BMW, own: 2 });
+    r.colours.set('always', BLUE); await wait(20); assert.strictEqual(r.st.slot, 4);
+    r.o.pick('always', 6); await wait(20); assert.strictEqual(r.st.slot, 6);
+    r.o.pick('always', null); await wait(20); assert.strictEqual(r.st.slot, 4);
+    r.colours.set('always', null); await wait(20); assert.strictEqual(r.st.slot, 2);
+    r.menu(5); assert.strictEqual(r.o.own, 5); r.end();
+});
+test('overhead: after a restart our menu colour is not taken for the driver\'s own', async () => {
+    const r = await menuCar({ map: BMW, own: 5, ours: 2 }); assert.strictEqual(r.o.own, 5);
+    r.colours.apply(); r.colours.set('always', 'car'); await wait(20); assert.strictEqual(r.st.slot, 5); r.end();
+});
+test('overhead: the car left, a mode change sets nothing', async () => {
+    const r = await menuCar({ map: BMW, own: 2 }); r.colours.set('sport', RED); r.colours.away(true); await wait(20);
+    const n = r.st.sets.length; r.colours.mode(15); await wait(20); assert.strictEqual(r.st.sets.length, n); r.end();
+});
+test('closest colour: red to orange, cyan to blue or green, violet to lilac, warm white to bronze', () => {
+    assert.strictEqual(nearest(BMW, [255, 0, 0]), 3); assert.strictEqual(nearest(BMW, [110, 40, 255]), 6);
+    assert.strictEqual(nearest(BMW, [255, 255, 255]), 1); assert.strictEqual(nearest(BMW, [255, 130, 0]), 2);
+    assert.strictEqual(nearest({}, [1, 2, 3]), null);
 });
 test('the built page draws, with nothing picked', async () => {
     const p = await kitPage('cabin_light');

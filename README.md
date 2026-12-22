@@ -11,7 +11,7 @@ has been tried in the car.
 | <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.0](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.0) |
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
-| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.1.1](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.1.1) |
+| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.2.0](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.2.0) |
 
 All four use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
 changes anything in the car until you switch it on: Start/Stop Off and Ride Height with **Send commands**, Display
@@ -153,10 +153,10 @@ DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/
 
 ## Cabin Light
 
-![Cabin Light 0.1.1](docs/images/cabin-light-0.1.1.png)
+![Cabin Light 0.2.0](docs/images/cabin-light-0.2.0.png)
 
 One **solid colour** on all the car's ambient lights, and a colour of its own for **Electric**, **Hybrid** and
-**Sport**. No fades or animations. Not tried in the car yet (0.1.1).
+**Sport**. No fades or animations. Not tried in the car yet (0.2.0).
 
 - **Always** is the colour for every mode that has none of its own. Each profile can also stay on the **car's own colour**.
 - 14 colours, a finer **shade** with - / +, and **brightness** with - / + in 5 % steps. Settings has the brightness at night (half by default).
@@ -165,14 +165,24 @@ One **solid colour** on all the car's ambient lights, and a colour of its own fo
   back to the car and nothing is sent, so it can sleep.
 - Battery Control uses Hybrid's colour; Comfort, Eco Pro and Adaptive use Always.
 
-**The lamps above your head.** The colour goes to every colour light on the car's two ambient light buses. In the roof
-BMW lists only the panoramic roof's light strips and light blades there. It describes the reading and cabin lamps as on /
-off only, so no app can colour them unless the car reports them as colour lights. The **Overhead** tab shows what this
-car reports, and **Check overhead lamps** asks each lamp unit for its status without switching anything.
+### The small lights next to the reading lamps
+
+![Overhead](docs/images/cabin-light-overhead-0.2.0.png)
+
+They take no exact colour from the head unit, but they follow the colour picked in BMW's own ambient light menu
+([seen by a G05 owner](https://g05.bimmerpost.com/forums/showthread/1834400/x5-what-are-these-lights)). So the app also sets the
+BMW menu colour closest to yours, while the other lights show your exact one.
+
+- **Learn BMW's colours** (Overhead tab, once, about a minute, parked with the ambient light on) steps through BMW's
+  numbered colours and reads each one back from the footwells. Then your own menu colour is put back.
+- After that the closest one is picked by itself. Or tap a number to choose it for the profile on show.
+- **Car's own colour** puts back the colour you had in BMW's menu.
+- The reading and cabin lamps themselves are on / off only. The **Details** tab lists what the car reports.
 
 **What it sends:** `2E DA5E` / `2E E3D1` to the body module (0x40): colour and brightness for 60 seconds, renewed while
 on. Nothing is coded: when the app stops, the car's own colour is back within a minute. It reads the light list with
-`22 DA5F` / `22 E3D1`. Use one lighting app at a time: it waits while IterioDev's Comfort tool has its ambient colour on, but it
+`22 DA5F` / `22 E3D1`. For the overhead lights it sets the menu colour as BMW's menu does (`ambientLightInteriorColour`); that
+one stays until it is changed again. Use one lighting app at a time: it waits while IterioDev's Comfort tool has its ambient colour on, but it
 can't see [Ambient config](https://github.com/cauliflowermossgrape/idrive7-apps), so uninstall that one or set it to the original colour.
 
 ## The drawn screen

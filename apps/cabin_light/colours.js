@@ -50,7 +50,7 @@ function stepBright(b, d) {
 
 class Colours {
     constructor(o) {
-        this.settings = o.settings; this.lights = o.lights; this.log = o.log;
+        this.settings = o.settings; this.lights = o.lights; this.log = o.log; this.overhead = o.overhead || null;
         this.previewMs = o.previewMs || PREVIEW_MS;
         this.current = 'always'; this._away = false; this._night = false; this._shown = undefined;
         this._preview = null; this._timer = null;
@@ -101,6 +101,8 @@ class Colours {
 
     apply() {
         const v = this._away ? 'car' : this.look(this._preview || this.current);
+        // (the car left: BMW's menu colour stays as it is, nothing is sent)
+        if (this.overhead && !this._away) this.overhead.follow(v, this._preview || this.current);
         const key = JSON.stringify(v);
         if (key === this._shown) return;
         const first = this._shown === undefined;
@@ -109,6 +111,8 @@ class Colours {
         const c = { rgb: v.rgb.slice(), bright: v.bright };
         this.lights.show({ kind: 'solid', upper: c, lower: c, speed: 2 });
     }
+    /** The lights were used for something else meanwhile: the look written again. */
+    again() { this._shown = undefined; this.apply(); }
     stop() { clearTimeout(this._timer); }
 }
 

@@ -3,13 +3,16 @@
  * main.js - Cabin Light: one solid colour on all the car's ambient lights, and a colour for each driving mode.
  *
  * Colour tab     which profile (Always, Electric, Hybrid, Sport), its colour, a finer shade and its brightness
- * Overhead tab   the coloured lights the car has, those in the roof, and a status check of the overhead lamp units
+ * Overhead tab   the small coloured lights next to the reading lamps: BMW's menu colour closest to ours (overhead.js)
+ * Details tab    the coloured lights the car reports, and a status check of the overhead lamp units
  *
  * The background part runs from the head unit's start: the colours follow the driving mode with the app closed. The
  * lights are driven through the body module by lib/upstream/lights.js (idrive7-apps, MIT): each write lasts 60 s and is
  * renewed, so the car's own colour comes back by itself. Nothing is written until a colour has been picked.
  * Strict Node 8.16.2 (ES2017): no optional chaining, no ??, no dependencies.
  */
+const fs = require('fs');
+const path = require('path');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const P = require('./kit/ours/page');
@@ -21,6 +24,7 @@ const { Lights } = require('./lib/upstream/lights');
 const { Others } = require('./lib/upstream/others');
 const { hsv, hueOf } = require('./lib/upstream/scenes');
 const { Colours, PROFILES, NAMES, DEFAULT_BRIGHT, MIN_BRIGHT, stepBright } = require('./colours');
+const { Overhead, SLOTS } = require('./overhead');
 const { Roof, roofLights, unnamed, unitWords } = require('./roof');
 
 const SWATCHES = [['Red', [255, 0, 0]], ['Orange', [255, 70, 0]], ['Amber', [255, 130, 0]], ['Yellow', [255, 210, 0]], ['Lime', [140, 255, 0]],
@@ -33,7 +37,18 @@ const DOORS = ['statusDoorSwitchDRD', 'statusDoorSwitchPSD', 'statusDoorSwitchDR
 const same = (a, b) => !!a && !!b && a.every((x, i) => Math.abs(x - b[i]) < 3);
 const textOn = (c) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 140 ? '#101010' : '#ffffff');
 const nameOf = (rgb) => { const s = SWATCHES.find((x) => same(x[1], rgb)); return s ? s[0] : 'Own shade'; };
+/** A module's red, green and blue at full strength, for the screen (BMW's own values are dark). */
+const lively = (c) => { const m = Math.max.apply(null, c); return m ? c.map((x) => Math.round(x * 255 / m)) : null; };
 const isGrey = (rgb) => Math.max.apply(null, rgb) - Math.min.apply(null, rgb) < 8;
+
+/** The overhead lights' own notes, beside the settings (they change with the driving mode: not for Settings history). */
+function fileStore(dir, log) {
+    const f = path.join(dir || '/tmp', 'overhead.json');
+    return {
+        load() { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } },
+        save(v) { try { fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); } catch (e) { log.warn('overhead: ' + e); } },
+    };
+}
 
 mgu.run({
     async background(b) {
@@ -43,9 +58,13 @@ mgu.run({
         const lights = new Lights({ diag, log, known: settings.get('lightsKnown'),
             writeFirst: (Number(settings.get('readFails')) || 0) >= READ_FAILS });
         lights.on('found', (l) => settings.set('lightsKnown', l));
-        const colours = new Colours({ settings, lights, log });
+        const stop = { on: false }, others = new Others({ log });
+        let colours = null;
+        const overhead = new Overhead({ signals, diag, lights, log, store: fileStore(b.dataDir, log),
+            allowed: () => !stop.on && !others.comfort && !colours.isAway() });
+        colours = new Colours({ settings, lights, log, overhead });
+        overhead.onLearned = () => colours.again();
         const roof = new Roof({ diag, lights, log });
-        const stop = { on: false };
         const subs = [];
         const hold = (p) => Promise.resolve(p).then((s) => { if (s) subs.push(s); }).catch((e) => log.warn(String(e)));
 
@@ -68,13 +87,13 @@ mgu.run({
         const want = () => { if (!searched && !searching && !retry) find(); };
 
         // IterioDev's Comfort tool with its own ambient colour on writes the same lights: this app stands aside
-        const others = new Others({ log });
         others.on('change', () => { lights.hold('comfort', others.comfort); });
         others.start();
-        if (b.onPanic) b.onPanic((on) => { stop.on = !!on; lights.hold('stop all', stop.on); });
+        if (b.onPanic) b.onPanic((on) => { stop.on = !!on; if (on) overhead.cancel(); lights.hold('stop all', stop.on); if (!on) colours.apply(); });
 
         // the car locked and left, or the head unit switched off with the ignition off: the car's own light, no writes
         let cond, unitOff = false;
+        hold(overhead.start());
         const away = () => colours.away(isParked(cond) || (unitOff && !(cond >= 7)));
         hold(watchCondition(signals, log, (n) => { cond = n; away(); }));
         hold(watchPower(signals, log, (on) => { unitOff = !on; away(); }));
@@ -102,8 +121,8 @@ mgu.run({
         if (colours.any()) want();
 
         return {
-            lights, colours, roof, others, stop, find, want, searching: () => searching,
-            cleanup() { colours.stop(); clearTimeout(retry); others.stop(); lights.stop(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); },
+            lights, colours, roof, overhead, others, stop, find, want, searching: () => searching,
+            cleanup() { colours.stop(); overhead.stop(); clearTimeout(retry); others.stop(); lights.stop(); subs.forEach((s) => { try { s.shutdown(); } catch (e) { /* gone */ } }); },
         };
     },
 
@@ -118,7 +137,7 @@ mgu.run({
             });
             return;
         }
-        const { lights, colours, roof, others, stop } = bg;
+        const { lights, colours, roof, overhead, others, stop } = bg;
         let page = 0, prof = colours.current;
         const list = new TextPage();
         ctx.onTab((i) => { page = i; });
@@ -133,6 +152,7 @@ mgu.run({
         /** The state in one line, and its colour. */
         const state = () => {
             if (stop.on) return ['Stop all is on: the lights are not written', 'warn'];
+            if (overhead.learning) return ['Learning BMW\'s colours: ' + overhead.learning.n + ' of ' + SLOTS, 'dim'];
             if (others.comfort) return ['IterioDev\'s Comfort tool has its own ambient colour on: switch it off there, this app waits', 'warn'];
             if (bg.searching() && !lights.lights.length) return ['Asking the car which lights it has...', 'dim'];
             if (lights.state === 'none') return ['The car\'s lights did not answer. Asked again every 2 minutes', 'warn'];
@@ -187,15 +207,39 @@ mgu.run({
             P.note(cv, t, 28, 496, W - 56, s[0], s[1]);
         };
 
+        const drawOverhead = (cv, t) => {
+            const v = colours.look(prof), hand = overhead.picks[prof], n = overhead.target(v, prof), learning = overhead.learning, ok = overhead.available;
+            const st = !ok ? ['BMW\'s colour menu does not answer', 'warn'] : learning ? ['Learning: colour ' + learning.n + ' of ' + SLOTS, null]
+                : v === 'car' ? ['Your own colour from BMW\'s menu', null]
+                    : n === null ? ['Press Learn BMW\'s colours once', 'warn'] : ['BMW colour ' + n + (hand ? ', picked by you' : ', the closest to ' + nameOf(v.rgb)), 'ok'];
+            P.status(cv, t, 24, P.TOP, W - 48, 168, { title: 'Small lights next to the reading lamps', state: st[0], color: st[1],
+                sub: 'They only show the colours of BMW\'s own menu, so the closest one is set there.' });
+            G.segment(cv, t, 24, P.TOP + 180, W - 48, 50, PROFILES.map((p) => ({ label: NAMES[p], key: 'op-' + p, on: p === prof, run: () => { prof = p; } })));
+            const gap = 12, sw = (W - 48 - 5 * gap) / 6, sh = 70;
+            for (let i = 1; i <= SLOTS; i++) {
+                const x = 24 + ((i - 1) % 6) * (sw + gap), y = P.TOP + 244 + Math.floor((i - 1) / 6) * (sh + gap), c = overhead.map[i], shown = c && lively(c);
+                cv.roundRect(x, y, sw, sh, 8, shown || withAlpha('#ffffff', 0.07));
+                if (i === n && v !== 'car') cv.strokeRoundRect(x - 3, y - 3, sw + 6, sh + 6, 10, 3, '#ffffff');
+                cv.text(String(i) + (i === overhead.slot ? '  on now' : ''), x + sw / 2, y + 44, 24, shown ? textOn(shown) : overhead.learned ? t.dim : t.text, { font: 'bold', align: 'center' });
+                if (ok && !learning && v !== 'car') cv.target(x, y, sw, sh, () => overhead.pick(prof, i), 'o-' + i, 8);
+            }
+            P.actions(cv, t, 24, P.TOP + 412, W - 48, 52, [
+                learning ? { label: 'Stop learning', run: () => overhead.cancel(), key: 'ostop' }
+                    : { label: 'Learn BMW\'s colours', key: 'learn', primary: !overhead.learned, busy: !ok || stop.on || others.comfort || lights.blind || !lights.lights.length || roof.busy || bg.searching(),
+                        run: () => { overhead.learn().catch((e) => log.warn('learn: ' + e)); } },
+                { label: 'Closest colour', key: 'oauto', run: () => overhead.pick(prof, null), busy: !hand || !!learning },
+            ]);
+        };
+
         const drawRoof = (cv, t) => {
             const up = roofLights(lights.lights), odd = unnamed(lights.lights), known = lights.lights.length && !lights.blind;
             P.status(cv, t, 24, P.TOP, W - 48, 168, {
-                title: 'Lights above your head',
+                title: 'Lights the car reports in the roof',
                 state: !known ? (lights.blind ? 'This car does not say which lights it has' : bg.searching() ? 'Asking the car...' : 'Not known yet')
                     : up.length ? up.length + ' coloured light' + (up.length > 1 ? 's' : '') + ' in the roof: they take the colour'
                         : odd.length ? 'No roof light by name, ' + odd.length + ' unnamed' : 'No coloured light in the roof',
                 color: up.length ? 'ok' : null,
-                sub: known && !up.length ? 'BMW describes the reading and cabin lamps as on / off only, with no colour to set.' : '',
+                sub: 'The small lights next to the reading lamps are not in this list: see the Overhead tab.',
             });
             const lines = ['# Overhead lamp units'].concat(roof.busy ? ['Asking...'] : roof.units ? roof.units.map((u) => 'Unit ' + u.unit + ': ' + unitWords(u)) : ['Press Check overhead lamps (asks for their status, switches nothing)'])
                 .concat(['# Coloured lights the car reports' + (known ? ' (' + lights.lights.length + ')' : '')])
@@ -203,8 +247,8 @@ mgu.run({
             list.set('Lights', lines);
             const r = list.draw(cv, t, 36, P.TOP + 178, W - 72, 224);
             P.actions(cv, t, 24, P.TOP + 412, W - 48, 52, [
-                { label: 'Check overhead lamps', run: () => { roof.check().catch((e) => log.warn('roof: ' + e)); }, key: 'roof', busy: roof.busy || stop.on || bg.searching(), primary: !roof.units },
-                { label: 'Read the lights again', run: () => { bg.find(true); }, key: 'again', busy: bg.searching() || roof.busy || stop.on },
+                { label: 'Check overhead lamps', run: () => { roof.check().catch((e) => log.warn('roof: ' + e)); }, key: 'roof', busy: roof.busy || stop.on || bg.searching() || !!overhead.learning, primary: !roof.units },
+                { label: 'Read the lights again', run: () => { bg.find(true); }, key: 'again', busy: bg.searching() || roof.busy || stop.on || !!overhead.learning },
                 { label: 'Page ' + (r.page + 1) + ' / ' + r.pages, run: () => list.next(1), key: 'pg', busy: r.pages < 2 },
             ]);
         };
@@ -212,8 +256,8 @@ mgu.run({
         ctx.loop('MAIN', 8, async () => {
             bg.want();
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-            if (page === 0) drawColour(cv, t); else drawRoof(cv, t);
-            G.frame(cv, t, ['Colour', 'Overhead'], page);
+            if (page === 0) drawColour(cv, t); else if (page === 1) drawOverhead(cv, t); else drawRoof(cv, t);
+            G.frame(cv, t, ['Colour', 'Overhead', 'Details'], page);
             await ui.image('MAIN_GFX', cv);
         });
         ctx.stop = () => { bg.cleanup(); };

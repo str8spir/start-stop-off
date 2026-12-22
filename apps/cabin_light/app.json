@@ -2,7 +2,7 @@
   "id": "cabin_light",
   "title": "Cabin Light",
   "description": "One solid colour on all the car's ambient lights, and a colour of its own for Electric, Hybrid and Sport. No effects. Nothing is changed until you pick a colour; the car's own colour is one press away",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -12,7 +12,7 @@
     "Bundled runtime dependencies retain their upstream licenses:",
     "- kit/ (the drawn screens, settings and controller: cauliflowermossgrape/idrive7-apps kit runtime): MIT License (see kit/LICENSE)",
     "- kit/ours/: GPL-3.0 (str8spir/start-stop-off)",
-    "- lib/upstream/{lights,lin,scenes,others}.js: MIT License (cauliflowermossgrape/idrive7-apps, Ambient config; see lib/upstream/LICENSE)"
+    "- lib/upstream/{lights,lin,scenes,others}.js: MIT License (cauliflowermossgrape/idrive7-apps, Ambient config, also the menu colour request in overhead.js; see lib/upstream/LICENSE)"
   ],
   "repoTitle": "GitHub Repository",
   "repoLink": "github.com/str8spir/start-stop-off",
@@ -47,6 +47,11 @@
     "de.bmw.body.DoorsWindowsRoofMirrors": {
       "_optional": "a door open: the footwells' own white light",
       "CentralLockingSystemAndPanelStatus": "s"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "BMW's ambient colour menu: the small lights next to the reading lamps",
+      "ambientLightInteriorColour": "w",
+      "statusAmbientLightInteriorColour": "rs"
     }
   },
   "screens": [
