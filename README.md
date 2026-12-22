@@ -121,12 +121,13 @@ Talks to the air suspension through the head unit's own level control (`de.bmw.c
 car's menu does) and reads the air suspension unit (VDP, 0x76) for the four corner heights, live (22 DC05: mm from
 Normal, + = lower).
 
-- **Level buttons 1 to 5**: 1 Loading, 2 Sport, 3 Normal, 4 Raised, 5 Off-road, plus Cancel. In the car, 1 (lowest)
-  and 3 (Normal) are confirmed; 2, 4 and 5 still need a check.
+- **Level buttons 1 to 5**: 1 Loading, 2 Sport, 3 Normal, 4 Raised, 5 Off-road, plus Cancel. **Not
+  reliable yet (0.5.1, X5 xDrive45e):** some buttons work, some go the other way, and some change the car's level
+  indicator without moving the car.
 - Guards: disarmed until **Send commands** is on, only while stationary (3 km/h or less), a second press within 6 s,
   and Normal by itself once the car moves after another level. **Keep clear of the wheels while the car moves.**
 - **Low / Normal / High (DC11)** send BMW's own diagnostic job instead (2E DC11). The X5 xDrive45e's unit rejected it
-  in the car, so use the level buttons there.
+  in the car.
 - **Full text** tab: everything the app reads, in pages, plus a recorder, so one photo shows a whole page.
 
 Identifiers from BMW's VDP_G11 SGBD via [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd);
