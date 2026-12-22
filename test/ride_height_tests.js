@@ -327,6 +327,42 @@ test('LevelControl: confirmed (phone hold) skips the second press but not the gu
     assert.ok(/From phone/.test(lc.last));
 });
 
+test('level test: records a car-switch step and an app step, saves them, and the phone page serves the log', async () => {
+    const fs = require('fs'); const os = require('os'); const http = require('http');
+    const { LevelTest } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'leveltest'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-'));
+    let t = 1000, h = [0, 0, 0, 0];
+    const rec = { on: false, t0: 0, entries: [], async start() { this.on = true; this.t0 = t; this.entries = [{ s: 0, f: { qualifierFunctionLevelControlCHCSystemVehicle: 512 } }]; }, async stop() { this.on = false; } };
+    const pressed = [];
+    const lvl = { press: async (k, o) => { pressed.push([k, o.confirmed]); return { ok: true, last: 'Asked for ' + k }; } };
+    const lt = new LevelTest({ lvl, rec, dataDir: dir, now: () => t, sample: async () => h.slice(), condition: () => 'c=0', log: { info() {}, warn() {} } });
+    assert.strictEqual(lt.stepText(), '3 Normal down to 2 Sport');
+    await lt.start();
+    assert.strictEqual(pressed.length, 0, 'car switch: nothing sent');
+    t += 8000; h = [20, 21, 19, 22]; rec.entries.push({ s: 5, changes: ['qFLC.CHCSystemVehicle 512->2572'] });
+    await lt.reached(2);
+    assert.strictEqual(lt.results.length, 1); assert.ok(lt.results[0].ok); assert.strictEqual(lt.results[0].avgEnd, 20.5);
+    assert.deepStrictEqual(lt.results[0].status[1], [5, 'qFLC.CHCSystemVehicle 512->2572']);
+    assert.strictEqual(lt.idx, 1, 'moves on after the expected level');
+    lt.setMethod('n2');
+    await lt.start();
+    assert.deepStrictEqual(pressed, [['n2', true]]);
+    t += 5000;
+    await lt.reached(0);
+    assert.strictEqual(lt.results[1].reached, 0); assert.strictEqual(lt.idx, 1, 'stays on the step when it did not move');
+    const again = new LevelTest({ lvl, rec, dataDir: dir, sample: async () => null, log: { info() {}, warn() {} } });
+    assert.strictEqual(again.results.length, 2, 'saved to the data folder');
+    assert.ok(/did not move/.test(again.text()) && /by Car switch: reached 2 Sport OK/.test(again.text()), again.text());
+    const { PhoneServer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    const ph = new PhoneServer({ ports: [0], address: () => '127.0.0.1', log: { info() {}, warn() {} }, actions: { state: () => ({}), level: async () => ({}), log: () => again.text() } });
+    await ph.start();
+    const body = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: ph.port, path: '/log?t=' + ph.token }, (res) => {
+        let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve([res.headers['content-disposition'], d]));
+    }));
+    ph.stop();
+    assert.ok(/attachment/.test(body[0]) && /level test log/.test(body[1]), body[0]);
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -353,6 +389,9 @@ test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothi
         page = await p.frame();
         assert.ok(/Not armed: switch on/.test(page), page);
         await p.press('BTN_READ');
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/Level test · step 1 of 8/.test(page) && /3 Normal/.test(page) && /2 Sport/.test(page), page);
         await p.press('BTN_PAGE');
         page = await p.frame();
         assert.ok(/every member and the data types/.test(page) || /LevelControl: not readable/.test(page), page);

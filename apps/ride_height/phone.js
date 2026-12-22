@@ -107,6 +107,12 @@ class PhoneServer {
         if (!this.token || !same(token, this.token)) { this._send(res, 403, 'Scan the QR code on the car screen again (Ride Height > Phone)'); return; }
         this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress);
         if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, PAGE, 'text/html; charset=utf-8'); return; }
+        if (req.method === 'GET' && u.pathname === '/log' && this.actions.log) {
+            res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8',
+                'Content-Disposition': 'attachment; filename="ride-height-level-test.txt"' }, HEADERS));
+            res.end(String(this.actions.log()));
+            return;
+        }
         if (req.method === 'GET' && u.pathname === '/api/state') { this._json(res, 200, this.actions.state()); return; }
         if (req.method === 'POST' && u.pathname === '/api/level') {
             let body = '';
@@ -153,6 +159,7 @@ h1{font-size:20px;margin:4px 0 12px;color:#5aa9ff}
 <div id="buttons"></div><button class="lv cancel" id="cancel"><span>Cancel request</span></button>
 <div id="msg" class="dim"></div></div>
 <div class="dim" id="cond"></div>
+<p><a id="log" style="color:#5aa9ff" href="#">Download the level test log</a></p>
 </main><script>
 var T=new URLSearchParams(location.search).get('t'),HOLD=1500,st=null;
 function $(i){return document.getElementById(i)}
@@ -169,6 +176,7 @@ function step(){if(!t0)return;var p=(Date.now()-t0)/HOLD;f.style.width=Math.min(
 b.addEventListener('pointerdown',function(e){e.preventDefault();t0=Date.now();step()});['pointerup','pointerleave','pointercancel'].forEach(function(n){b.addEventListener(n,stop)})}
 $('cancel').addEventListener('click',function(){api('/api/level',{level:'none'}).then(show)});
 function poll(){api('/api/state').then(show).catch(function(){$('msg').textContent='No answer from the car: is the phone on the car\\'s Wi-Fi?'})}
+$('log').href='/log?t='+encodeURIComponent(T);
 poll();setInterval(poll,1000);
 </script></body></html>`;
 
