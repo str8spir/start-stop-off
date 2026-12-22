@@ -25,10 +25,10 @@ const TARGETS = {
 const NUM = { 0: 'KEIN_NIVEAUWECHSEL', 1: 'NIVEAUWECHSEL_NACH_NORMALNIVEAU', 2: 'NIVEAUWECHSEL_NACH_N1', 3: 'NIVEAUWECHSEL_NACH_N2',
     4: 'NIVEAUWECHSEL_NACH_N3', 5: 'NIVEAUWECHSEL_NACH_N4', 13: 'RESERVIERT_NICHT_VERFUEGBAR', 14: 'RESERVIERT_FEHLER', 15: 'SIGNAL_UNBEFUELLT' };
 // The car's five levels (X5 45e, Sorin): 1 loading, 2 Sport, 3 Normal, 4 raised (to 60 km/h), 5 off-road.
-// Car test 2026-12-19: N2 went to the lowest level (1). So BMW numbers them by steps from Normal:
-// N1 = one down, N2 = two down, N3 = one up, N4 = two up. N1/N3/N4 are still to be confirmed in the car.
-const NAMES = { none: 'No change', n2: '1 Loading', n1: '2 Sport', normal: '3 Normal', n3: '4 Raised', n4: '5 Off-road' };
-const ORDER = ['n2', 'n1', 'normal', 'n3', 'n4', 'none'];
+// Car tests 2026-12-19 and 2026-12-22 (Sorin): N2 = 1 Loading, N3 = 2 Sport, NORMALNIVEAU = 3 Normal,
+// N1 = 4 Raised, N4 = 5 Off-road. All five confirmed in the car (absolute levels, not steps).
+const NAMES = { none: 'No change', n2: '1 Loading', n3: '2 Sport', normal: '3 Normal', n1: '4 Raised', n4: '5 Off-road' };
+const ORDER = ['n2', 'n3', 'normal', 'n1', 'n4', 'none'];
 const CONFIRM_MS = 6000, STILL_KMH = 3, MOVING_KMH = 10;
 
 const show = (v) => {
@@ -42,6 +42,7 @@ class LevelCtl {
         this.signals = o.signals;
         this.settings = o.settings;
         this.speed = o.speed || (() => undefined);
+        this.parked = o.parked || (() => false);   // vehicle condition <= 5: not ready to drive, so it can't be moving
         this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => Date.now());
         this.sub = null;
@@ -85,6 +86,7 @@ class LevelCtl {
         const ctl = this.control && typeof this.control === 'object' ? this.control.targetLevelLevelChange : this.control;
         return {
             armed: this.armed(), pending: this.pending && this.pending.what, held: this.held, busy: this.busy, last: this.last,
+            ok: this.lastOk,
             available: !!(this.sub && this.sub.proxy && this.sub.available !== false),
             condition: show(this.condition), control: typeof ctl === 'number' ? (NUM[ctl] || ctl) : show(ctl),
         };
@@ -94,7 +96,7 @@ class LevelCtl {
         if (!this.armed()) return 'Not armed: switch on "Send commands" in Settings first';
         if (!(this.sub && this.sub.proxy) || typeof this.signals.set !== 'function') return 'LevelControl not available (yet)';
         const v = this.speed();
-        if (v === undefined) return 'Speed unknown: only while stationary';
+        if (v === undefined) return this.parked() ? null : 'Speed unknown: only while stationary';
         if (v > STILL_KMH) return 'Only while stationary';
         return null;
     }
@@ -109,11 +111,13 @@ class LevelCtl {
         if (!TARGETS[what]) throw new Error('unknown level ' + what);
         if (this.busy) return this.state();
         const auto = opts && opts.auto;
+        // confirmed: the phone page's hold-to-confirm stands in for the second press; the gate still applies
+        const confirmed = opts && opts.confirmed;
         if (!auto) {
             const g = this.gate();
-            if (g) { this.pending = null; this.last = g; this._changed(); return this.state(); }
+            if (g) { this.pending = null; this.last = g; this.lastOk = false; this._changed(); return this.state(); }
             const t = this.now();
-            if (!this.pending || this.pending.what !== what || t - this.pending.at > CONFIRM_MS) {
+            if (!confirmed && (!this.pending || this.pending.what !== what || t - this.pending.at > CONFIRM_MS)) {
                 this.pending = { what, at: t };
                 this.last = 'Keep clear of the wheels and under the car. Press ' + NAMES[what] + ' again within ' + Math.round(CONFIRM_MS / 1000) + ' s';
                 this._changed();
@@ -127,8 +131,10 @@ class LevelCtl {
             await this.send(what);
             this.control = TARGETS[what];
             this.held = (what === 'normal' || what === 'none') ? null : what;
-            this.last = (auto ? 'Car moving: asked for Normal by itself. ' : '') + 'Asked for ' + NAMES[what] + ': accepted by the head unit. Watch the heights';
+            this.lastOk = true;
+            this.last = (opts && opts.by ? 'From ' + opts.by + ': ' : '') + (auto ? 'Car moving: asked for Normal by itself. ' : '') + 'Asked for ' + NAMES[what] + ': accepted by the head unit. Watch the heights';
         } catch (e) {
+            this.lastOk = false;
             this.last = (auto ? 'Car moving: Normal ' : NAMES[what] + ' ') + 'failed: ' + (e && e.message || e);
         } finally {
             this.busy = false;

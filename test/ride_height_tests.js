@@ -280,6 +280,163 @@ test('LevelControl buttons are the car levels 1-5 (N2 = lowest, from the car tes
     assert.strictEqual(NAMES.n2, '1 Loading');
 });
 
+test('phone page: token, car Wi-Fi only, hold-confirmed level goes through the same guards', async () => {
+    const http = require('http');
+    const { PhoneServer, allowedPeer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    assert.ok(allowedPeer('172.16.222.105') && allowedPeer('::ffff:172.16.222.100') && allowedPeer('127.0.0.1'));
+    assert.ok(!allowedPeer('172.16.222.10') && !allowedPeer('192.168.1.5') && !allowedPeer('8.8.8.8'));
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '127.0.0.1', log: { info() {}, warn() {} },
+        actions: { state: () => ({ level: 'Normal (3)', levels: [['n2', '1 Loading']] }), level: async (k) => { asked.push(k); return { ok: true }; } } });
+    assert.ok(await ph.start());
+    const get = (p, body) => new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: ph.port, path: p, method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } }, (res) => {
+            let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, body: d }));
+        });
+        req.on('error', reject); if (body) req.write(JSON.stringify(body)); req.end();
+    });
+    assert.strictEqual((await get('/api/state')).status, 403, 'no token');
+    assert.strictEqual((await get('/api/state?t=wrong')).status, 403);
+    const t = ph.token;
+    assert.ok(ph.url().indexOf('t=' + t) > 0);
+    const page = await get('/?t=' + t);
+    assert.strictEqual(page.status, 200); assert.ok(/Hold a level for 1.5 s/.test(page.body));
+    assert.strictEqual(JSON.parse((await get('/api/state?t=' + t)).body).level, 'Normal (3)');
+    assert.strictEqual((await get('/api/level?t=' + t, { level: 'n2' })).status, 200);
+    assert.deepStrictEqual(asked, ['n2']);
+    ph.stop();
+    assert.strictEqual(ph.url(), null);
+});
+
+test('phone page from home Wi-Fi: log download only, never the level buttons', async () => {
+    const { PhoneServer, homePeer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    assert.ok(homePeer('192.168.1.20') && homePeer('::ffff:10.0.0.7') && homePeer('172.20.1.2'));
+    assert.ok(!homePeer('172.16.222.100') && !homePeer('8.8.8.8') && !homePeer('127.0.0.1'));
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '172.16.222.97', homeAddress: () => '192.168.1.50', log: { info() {}, warn() {} },
+        actions: { state: () => ({}), level: async (k) => { asked.push(k); return { ok: true }; }, log: () => 'LOG TEXT' } });
+    assert.ok(await ph.start());
+    assert.ok(/^http:\/\/192\.168\.1\.50:\d+\/log\?t=/.test(ph.logUrl()), ph.logUrl());
+    const call = (method, url) => new Promise((resolve) => {
+        const res = { st: 0, body: '', writeHead(s) { this.st = s; }, end(b) { this.body = String(b || ''); resolve(this); } };
+        const req = { method, url, headers: {}, socket: { remoteAddress: '::ffff:192.168.1.20' }, setEncoding() {}, on(ev, fn) { if (ev === 'data') fn(JSON.stringify({ level: 'n2' })); if (ev === 'end') fn(); } };
+        ph._req(req, res);
+    });
+    const t = ph.token;
+    const log = await call('GET', '/log?t=' + t);
+    assert.strictEqual(log.st, 200); assert.strictEqual(log.body, 'LOG TEXT');
+    assert.strictEqual((await call('GET', '/log?t=bad')).st, 403);
+    const lp = await call('GET', '/?t=' + t);
+    assert.strictEqual(lp.st, 200); assert.ok(/only the level test log/.test(lp.body) && !/Hold a level/.test(lp.body));
+    assert.strictEqual((await call('GET', '/api/state?t=' + t)).st, 403);
+    assert.strictEqual((await call('POST', '/api/level?t=' + t)).st, 403);
+    assert.deepStrictEqual(asked, []);
+    assert.ok(!ph.phoneSeen(), 'a home download does not count as a phone at the car');
+    ph.stop();
+});
+
+test('LevelControl: speed unknown is fine while the car is not ready to drive (engine off)', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    let parked = false;
+    const sent = [];
+    const lc = new LevelCtl({ signals: { set: async (p, f, v) => { sent.push(v); } }, settings: { get: () => true }, log: { info() {}, warn() {} },
+        speed: () => undefined, parked: () => parked });
+    lc.sub = { proxy: {} };
+    assert.ok(/Speed unknown/.test(lc.gate()));
+    parked = true;
+    assert.strictEqual(lc.gate(), null);
+});
+
+test('phone hotspot: only the gateway phone, only after Allow on the car screen, bound to its MAC', async () => {
+    const { PhoneServer, defaultGateway, arpMac } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    const fsx = { readFileSync: (f) => (f === '/proc/net/route'
+        ? 'Iface\tDestination\tGateway \tFlags\nwlan0\t0001A8C0\t00000000\t0001\nwlan0\t00000000\t0101A8C0\t0003\n'
+        : 'IP address HW type Flags HW address Mask Device\n192.168.1.1 0x1 0x2 AA:BB:CC:00:11:22 * wlan0\n') };
+    assert.deepStrictEqual(defaultGateway(fsx), { iface: 'wlan0', ip: '192.168.1.1' });
+    assert.strictEqual(arpMac('192.168.1.1', fsx), 'aa:bb:cc:00:11:22');
+    let mac = 'aa:bb:cc:00:11:22';
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '172.16.222.97', homeAddress: () => '192.168.1.50', gateway: () => ({ iface: 'wlan0', ip: '192.168.1.1' }),
+        macOf: () => mac, log: { info() {}, warn() {} },
+        actions: { state: () => ({ ok: 1 }), level: async (k) => { asked.push(k); return { ok: true }; }, log: () => 'LOG' } });
+    assert.ok(await ph.start());
+    const call = (from, method, url) => new Promise((resolve) => {
+        const res = { st: 0, body: '', writeHead(x) { this.st = x; }, end(b) { this.body = String(b || ''); resolve(this); } };
+        ph._req({ method, url, headers: {}, socket: { remoteAddress: from }, setEncoding() {}, on(ev, fn) { if (ev === 'data') fn(JSON.stringify({ level: 'n2' })); if (ev === 'end') fn(); } }, res);
+    });
+    const t = ph.token;
+    const w = await call('192.168.1.1', 'GET', '/?t=' + t);
+    assert.ok(/press <b>Allow<\/b>/.test(w.body), 'waits for Allow');
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 403);
+    assert.ok(ph.asking && ph.asking.ip === '192.168.1.1');
+    assert.strictEqual((await call('192.168.1.7', 'POST', '/api/level?t=' + t)).st, 403, 'another phone on that Wi-Fi never');
+    ph.approve();
+    assert.ok(/Hold a level/.test((await call('192.168.1.1', 'GET', '/?t=' + t)).body));
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 200);
+    assert.deepStrictEqual(asked, ['n2']);
+    assert.strictEqual((await call('192.168.1.7', 'POST', '/api/level?t=' + t)).st, 403, 'still not another phone');
+    mac = 'de:ad:be:ef:00:01';   // another device took the gateway address: Allow again
+    assert.strictEqual((await call('192.168.1.1', 'POST', '/api/level?t=' + t)).st, 403);
+    assert.deepStrictEqual(asked, ['n2']);
+    ph.stop();
+    assert.strictEqual(ph.approved, null);
+});
+
+test('LevelControl: confirmed (phone hold) skips the second press but not the guards', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    const sent = [];
+    let armed = false, speed = 0;
+    const proxy = {};
+    const signals = { watch: async () => ({ proxy, available: true }), set: async (p, f, v) => { sent.push(v.targetLevelLevelChange); } };
+    const lc = new LevelCtl({ signals, settings: { get: () => armed }, speed: () => speed, log: { info() {}, warn() {} } }).start();
+    await new Promise((r) => setTimeout(r, 5));
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.strictEqual(sent.length, 0, 'not armed: nothing');
+    armed = true; speed = 12;
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.strictEqual(sent.length, 0, 'moving: nothing');
+    speed = 0;
+    await lc.press('n2', { confirmed: true, by: 'phone' });
+    assert.deepStrictEqual(sent, ['NIVEAUWECHSEL_NACH_N2']);
+    assert.ok(/From phone/.test(lc.last));
+});
+
+test('level test: records a car-switch step and an app step, saves them, and the phone page serves the log', async () => {
+    const fs = require('fs'); const os = require('os'); const http = require('http');
+    const { LevelTest } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'leveltest'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-'));
+    let t = 1000, h = [0, 0, 0, 0];
+    const rec = { on: false, t0: 0, entries: [], async start() { this.on = true; this.t0 = t; this.entries = [{ s: 0, f: { qualifierFunctionLevelControlCHCSystemVehicle: 512 } }]; }, async stop() { this.on = false; } };
+    const pressed = [];
+    const lvl = { press: async (k, o) => { pressed.push([k, o.confirmed]); return { ok: true, last: 'Asked for ' + k }; } };
+    const lt = new LevelTest({ lvl, rec, dataDir: dir, now: () => t, sample: async () => h.slice(), condition: () => 'c=0', log: { info() {}, warn() {} } });
+    assert.strictEqual(lt.stepText(), '3 Normal down to 2 Sport');
+    await lt.start();
+    assert.strictEqual(pressed.length, 0, 'car switch: nothing sent');
+    t += 8000; h = [20, 21, 19, 22]; rec.entries.push({ s: 5, changes: ['qFLC.CHCSystemVehicle 512->2572'] });
+    await lt.reached(2);
+    assert.strictEqual(lt.results.length, 1); assert.ok(lt.results[0].ok); assert.strictEqual(lt.results[0].avgEnd, 20.5);
+    assert.deepStrictEqual(lt.results[0].status[1], [5, 'qFLC.CHCSystemVehicle 512->2572']);
+    assert.strictEqual(lt.idx, 1, 'moves on after the expected level');
+    lt.setMethod('n2');
+    await lt.start();
+    assert.deepStrictEqual(pressed, [['n2', true]]);
+    t += 5000;
+    await lt.reached(0);
+    assert.strictEqual(lt.results[1].reached, 0); assert.strictEqual(lt.idx, 1, 'stays on the step when it did not move');
+    const again = new LevelTest({ lvl, rec, dataDir: dir, sample: async () => null, log: { info() {}, warn() {} } });
+    assert.strictEqual(again.results.length, 2, 'saved to the data folder');
+    assert.ok(/did not move/.test(again.text()) && /by Car switch: reached 2 Sport OK/.test(again.text()), again.text());
+    const { PhoneServer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    const ph = new PhoneServer({ ports: [0], address: () => '127.0.0.1', log: { info() {}, warn() {} }, actions: { state: () => ({}), level: async () => ({}), log: () => again.text() } });
+    await ph.start();
+    const body = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: ph.port, path: '/log?t=' + ph.token }, (res) => {
+        let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve([res.headers['content-disposition'], d]));
+    }));
+    ph.stop();
+    assert.ok(/attachment/.test(body[0]) && /level test log/.test(body[1]), body[0]);
+});
+
 test('level from heights (X5 45e: + = lower)', () => {
     assert.ok(/lowest/.test(levelFromHeights([41.9, 39.9, 37.2, 43.3]).name));
     assert.ok(/Normal/.test(levelFromHeights([0.2, 4.3, -3.3, -4.0]).name));
@@ -301,14 +458,27 @@ test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothi
         assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
         assert.strictEqual(p.hu.settings.get('armed'), false, 'ships disarmed');
         let page = await p.frame();
-        ['Unit 0x76', 'Not armed', 'FRONT LEFT', 'REAR RIGHT', 'LevelControl'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
+        ['Level', '1', 'Loading', '5', 'Off-road', 'Not armed', 'FRONT LEFT', 'REAR RIGHT'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
         await p.press('BTN_LV_NORMAL'); await p.press('BTN_LV_NORMAL');
         page = await p.frame();
         assert.ok(/Not armed: switch on/.test(page), page);
         await p.press('BTN_READ');
         await p.press('BTN_PAGE');
         page = await p.frame();
+        assert.ok(/Level test · step 1 of 8/.test(page) && /3 Normal/.test(page) && /2 Sport/.test(page), page);
+        await p.press('BTN_PAGE');
+        page = await p.frame();
         assert.ok(/every member and the data types/.test(page) || /LevelControl: not readable/.test(page), page);
+        // the Phone tab: off by default, a code once switched on
+        await p.press('BTN_PAGE');
+        page = await p.frame();
+        assert.ok(/Phone page is off/.test(page), page);
+        p.hu.settings.set('phone', true, 'user');
+        await new Promise((r) => setTimeout(r, 150));
+        page = await p.frame();
+        assert.ok(/Scan the code with your phone/.test(page), page);
+        p.hu.settings.set('phone', false, 'user');
+        await new Promise((r) => setTimeout(r, 30));
         assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
     } finally { p.done(); }
 });
