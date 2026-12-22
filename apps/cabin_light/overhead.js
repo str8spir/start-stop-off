@@ -12,6 +12,10 @@
  * The driver's own menu colour is remembered and set again when a profile shows the car's own colour. One set at a time,
  * at most one each GAP_MS. Request and slot numbers as in idrive7-apps' Ambient config, ambient.js (MIT, lib/upstream/LICENSE).
  *
+ * Learning also keeps what the car answered to each number (report, reportLines()): whether it took the number, what the
+ * footwells showed, and the levels of the body module's own dimmed interior light outputs (22 4800, only read), in case
+ * the overhead lights hang on those.
+ *
  *   const o = new Overhead({ signals, diag, lights, log, store });   await o.start();
  *   o.follow(look, profile)   look: 'car' or { rgb, bright }         o.learn()   o.cancel()   o.pick(profile, n | null)
  * Strict Node 8.16.2 (ES2017).
@@ -21,6 +25,10 @@ const { hueOf } = require('./lib/upstream/scenes');
 
 const LIGHT = 'de.bmw.infotainment.misc.ComfortFunctionIuK';
 const SLOTS = 12, GAP_MS = 1500, SETTLE_MS = 1500, TAKE_MS = 3000;
+const SHOW_MS = 5000;               // a number picked for a profile not in use is shown this long
+const PWM = [0x48, 0x00];
+const PWM_NAMES = ['WBL', 'LCI0', 'LCI1', 'LCI2', 'LCI3', 'LCI4', 'LCI5', 'LCI6', 'LCI7', 'LCI8', 'SPECIAL', 'SST', 'MSA'];
+const NATIVE = 'de.bmw.body.interiorillumination.AmbientLight';
 const UNFILLED = 'SIGNAL_UNBEFUELLT';
 
 function slotOf(raw) {
@@ -55,32 +63,77 @@ function nearest(map, rgb) {
     return best;
 }
 
+/** A status in one line, without what the car left empty. */
+function short(v) {
+    const keys = Object.keys(v || {}).filter((k) => v[k] !== undefined && v[k] !== null && v[k] !== UNFILLED);
+    return keys.map((k) => k.replace(/^status|InteriorLighting$|AmbientePanoramicRoof/g, '') + ' ' + (typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k])).join(', ') || null;
+}
+/** What the last learning says about the car, in a sentence, or null. */
+function verdict(rep) {
+    if (!rep || !rep.rows || !rep.rows.length) return null;
+    // (the number that was on already proves nothing about the menu)
+    const asked = rep.rows.filter((x) => !x.was), took = asked.filter((x) => x.taken), of = took.length + ' of ' + asked.length;
+    if (!took.length) return 'Last test: the car took none of BMW\'s colours';
+    const seen = new Set(took.filter((x) => x.rgb).map((x) => x.rgb.join()));
+    if (!seen.size) return 'Last test: ' + of + ' colours taken, the footwells could not be read';
+    if (seen.size < 2) return 'Last test: ' + of + ' colours taken, but the footwells stayed the same';
+    return 'Last test: ' + of + ' colours taken, and the footwells changed with them';
+}
+/** The last learning in full, for one photo of the Details tab. */
+function reportLines(rep) {
+    const v = verdict(rep);
+    if (!v) return ['Press Learn BMW\'s colours on the Overhead tab'];
+    const out = [v], rows = rep.rows, errors = Array.from(new Set(rows.filter((x) => x.error).map((x) => x.error)));
+    const not = rows.filter((x) => !x.taken && !x.was).map((x) => x.n);
+    if (not.length) out.push('Not taken: ' + not.join(', '));
+    errors.slice(0, 2).forEach((e) => out.push('Error: ' + e));
+    const pwm = rows.filter((x) => x.pwm), moved = PWM_NAMES.map((name, i) => ({ name, i })).filter((o) => new Set(pwm.map((x) => x.pwm[o.i])).size > 1);
+    if (!pwm.length) out.push('Lamp outputs: not read' + (rep.pwmSaid ? ' (' + rep.pwmSaid + ')' : ''));
+    else if (!moved.length) out.push('Lamp outputs: no change. ' + pwm[0].pwm.join(' '));
+    else moved.forEach((o) => out.push('Output ' + o.name + ' changed: ' + pwm.map((x) => x.n + '=' + x.pwm[o.i]).join('  ')));
+    out.push('Footwells: ' + rows.map((x) => x.n + '=' + (x.rgb ? x.rgb.join('/') : '-')).join('  '));
+    if (rep.raw) out.push('BMW menu status: ' + rep.raw);
+    if (rep.native) out.push('Newer light service: ' + rep.native);
+    return out;
+}
+
+/** A learned map, or an empty one if every number showed the same colour: the closest would always be the same number. */
+function useful(map) {
+    const m = map || {};
+    return new Set(Object.keys(m).map((n) => String(m[n]))).size > 1 ? m : {};
+}
+
 class Overhead {
     constructor(o) {
         this.signals = o.signals; this.diag = o.diag; this.lights = o.lights; this.log = o.log; this.store = o.store;
         this.allowed = o.allowed || (() => true);
         this.gap = o.gapMs === undefined ? GAP_MS : o.gapMs; this.settle = o.settleMs === undefined ? SETTLE_MS : o.settleMs;
-        this.takeMs = o.takeMs || TAKE_MS;
+        this.takeMs = o.takeMs || TAKE_MS; this.showMs = o.showMs || SHOW_MS;
         const s = o.store.load() || {};
-        this.map = s.map || {};            // learned: { number: [r, g, b] }
+        this.map = useful(s.map);            // learned: { number: [r, g, b] }
         this.picks = s.picks || {};        // by hand: { profile: number }
         this.own = slotOf(s.own);          // the driver's own menu colour
         this.ours = slotOf(s.ours);        // the one this app set last
+        this.report = s.report || null;    // what the car answered when it was learned last
+        this.raw = null; this.native = {}; // the whole status, for the report
         this.slot = null;                  // the one the car says is on
         this.learning = null;              // { n } while learning
         this.error = null;
-        this._look = null; this._want = null; this._busy = false; this._last = 0; this._timer = null; this._sub = null; this._cancel = false; this._stopped = false;
+        this._look = null; this._want = null; this._busy = false; this._last = 0; this._timer = null; this._sub = null; this._cancel = false; this._stopped = false; this._shows = null; this._watch = null;
     }
-    _save() { this.store.save({ map: this.map, picks: this.picks, own: this.own, ours: this.ours }); }
+    _save() { this.store.save({ map: this.map, picks: this.picks, own: this.own, ours: this.ours, report: this.report }); }
 
     async start() {
         const s = await this.signals.watch(LIGHT, '1', {
-            statusAmbientLightInteriorColour: (v) => this.status(slotOf(v && v.statusMenuAmbientePanoramicRoofInteriorLighting)),
+            statusAmbientLightInteriorColour: (v) => { this.raw = v || null; this.status(slotOf(v && v.statusMenuAmbientePanoramicRoofInteriorLighting)); },
         }, this.log);
         this._sub = s;
         if (s && s.error) this.log.warn('overhead: ' + s.error);
+        // the light service of newer software: only looked at, for the report
+        const keep = (k) => (v) => { this.native[k] = v && typeof v === 'object' ? v.currentLightProfileId : v; };
+        this._watch = await this.signals.watch(NATIVE, '1', { ambientLightActive: keep('active'), currentInteriorLightProfile: keep('profile') }, this.log);
     }
-    stop() { this._stopped = true; this._cancel = true; clearTimeout(this._timer); if (this._sub && this._sub.shutdown) this._sub.shutdown(); }
+    stop() { this._stopped = true; this._cancel = true; clearTimeout(this._timer); clearTimeout(this._shows); [this._sub, this._watch].forEach((x) => { if (x && x.shutdown) x.shutdown(); }); }
 
     get available() { return !!(this._sub && this._sub.proxy) && this.slot !== null; }
     get learned() { return Object.keys(this.map).length; }
@@ -100,12 +153,18 @@ class Overhead {
         if (look === 'car') return this.ours !== null ? this.own : null;
         return slotOf(this.picks[profile]) || nearest(this.map, look.rgb);
     }
-    follow(look, profile) { this._look = { look, profile }; this._apply(); }
+    follow(look, profile) { clearTimeout(this._shows); this._shows = null; this._look = { look, profile }; this._apply(); }
     pick(profile, n) {
         const p = Object.assign({}, this.picks);
         if (slotOf(n)) p[profile] = n; else delete p[profile];
         this.picks = p; this._save();
-        this._apply();
+        clearTimeout(this._shows); this._shows = null;
+        // a profile not in use: its number shown for a moment, so a press always does something
+        if (slotOf(n) && this._look && this._look.look !== 'car' && this._look.profile !== profile && this.available && !this.learning) {
+            this._want = n;
+            this._shows = setTimeout(() => { this._shows = null; this._apply(); }, this.showMs);
+            this._next();
+        } else this._apply();
     }
     _apply() {
         if (!this._look || this.learning || !this.available) return;
@@ -127,17 +186,19 @@ class Overhead {
     async _set(n) {
         this._busy = true; this._last = Date.now();
         this.log.info('overhead: setting BMW menu colour ' + n);
-        try { await this.signals.set(this._sub.proxy, 'ambientLightInteriorColour', request(n)); this.error = null; }
-        catch (e) { this.error = String(e && e.message || e); this.log.warn('overhead: ' + this.error); }
-        this._busy = false;
+        let err = null;
+        try { await this.signals.set(this._sub.proxy, 'ambientLightInteriorColour', request(n)); }
+        catch (e) { err = String(e && e.message || e); this.log.warn('overhead: ' + err); }
+        this.error = err; this._busy = false;
+        return err;
     }
 
     cancel() { this._cancel = true; }
     /** Each menu colour set in turn and read back from the footwells; then the look that was on again. */
     async learn() {
         if (this.learning || !this.available || !this.allowed()) return;
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), before = this.slot, map = {};
-        this._cancel = false; this.learning = { n: 0 }; this._want = null; clearTimeout(this._timer);
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), before = this.slot, map = {}, rows = [];
+        this._cancel = false; this.learning = { n: 0 }; this._want = null; clearTimeout(this._timer); clearTimeout(this._shows); this._pwmSaid = null;
         try {
             while (this._busy) await wait(20);
             // our colour off the lights first, so they show BMW's; then no writes, the gateway takes one request at a time
@@ -146,16 +207,20 @@ class Overhead {
             await this.lights.hold('learn', true);
             for (let n = 1; n <= SLOTS && !this._cancel && this.allowed(); n++) {
                 this.learning = { n };
-                await this._set(n);
+                const was = this.slot === n, row = { n, was, taken: false, error: await this._set(n), rgb: null, pwm: null };
+                rows.push(row);
                 for (let t = 0; t < this.takeMs && this.slot !== n; t += 50) await wait(50);
+                row.taken = this.slot === n && !was;
                 if (this.slot !== n) { this.log.info('overhead: menu colour ' + n + ' not taken'); continue; }
                 await wait(this.settle);
-                const rgb = await this._footwell();
-                this.log.info('overhead: menu colour ' + n + ' = ' + (rgb ? rgb.join(',') : 'not read'));
+                const rgb = row.rgb = await this._footwell();
+                row.pwm = await this._outputs();
+                this.log.info('overhead: menu colour ' + n + ' = ' + (rgb ? rgb.join(',') : 'not read') + (row.pwm ? ', outputs ' + row.pwm.join(' ') : ''));
                 if (rgb) map[n] = rgb;
             }
         } catch (e) { this.error = String(e && e.message || e); this.log.warn('overhead: learning: ' + this.error); }
-        if (!this._cancel && Object.keys(map).length) this.map = map;
+        if (!this._cancel && rows.length) this.map = useful(map);
+        if (rows.length) this.report = { rows, pwmSaid: this._pwmSaid, raw: short(this.raw), native: short(this.native) };
         if (this.slot !== before) await this._set(before);
         // (until the car says it is back, its number is not the driver's choice)
         for (let t = 0; t < this.takeMs && this.slot !== before; t += 50) await wait(50);
@@ -163,6 +228,19 @@ class Overhead {
         this._save();
         this.lights.hold('learn', false);
         if (!this._stopped && this.onLearned) this.onLearned();
+    }
+    /** The body module's dimmed interior light outputs in %, or null (a read: nothing is switched). */
+    async _outputs() {
+        // (a body module that refused once is not asked again)
+        if (this._pwmSaid) return null;
+        let r = null;
+        try {
+            r = await this.diag.physical(this.lights.bdc, 0x22, PWM, 3000,
+                (u) => (u[0] === 0x62 && u[1] === PWM[0] && u[2] === PWM[1]) || (u[0] === 0x7f && u[1] === 0x22), { hardTimeoutMs: 6000 });
+        } catch (e) { this._pwmSaid = 'no answer'; return null; }
+        if (r && r[0] === 0x62 && r.length >= 3 + PWM_NAMES.length) return r.slice(3, 3 + PWM_NAMES.length);
+        this._pwmSaid = r ? r.map((x) => ('0' + x.toString(16)).slice(-2)).join(' ').toUpperCase() : 'no answer';
+        return null;
     }
     async _footwell() {
         for (let bus = 0; bus < BUSES.length; bus++) {
@@ -172,11 +250,12 @@ class Overhead {
                 r = await this.diag.physical(this.lights.bdc, 0x22, did, 8000,
                     (u) => (u[0] === 0x62 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === 0x22), { pendingTimeoutMs: 8000 });
             } catch (e) { r = null; }
-            const f = (r && parseStatus(bus, r, this.lights.kind) || []).find((l) => /^Footwell /.test(l.name) && l.rgb.some((x) => x > 0));
+            const all = (r && parseStatus(bus, r, this.lights.kind) || []).filter((l) => /^Footwell /.test(l.name) && l.rgb.some((x) => x > 0));
+            const f = all.find((l) => !l.fault) || all[0];
             if (f) return f.rgb;
         }
         return null;
     }
 }
 
-module.exports = { Overhead, slotOf, request, nearest, distance, SLOTS, LIGHT };
+module.exports = { Overhead, slotOf, request, nearest, distance, verdict, reportLines, SLOTS, LIGHT };

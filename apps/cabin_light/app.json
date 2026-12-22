@@ -2,7 +2,7 @@
   "id": "cabin_light",
   "title": "Cabin Light",
   "description": "One solid colour on all the car's ambient lights, and a colour of its own for Electric, Hybrid and Sport. No effects. Nothing is changed until you pick a colour; the car's own colour is one press away",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -52,6 +52,11 @@
       "_optional": "BMW's ambient colour menu: the small lights next to the reading lamps",
       "ambientLightInteriorColour": "w",
       "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "_optional": "the ambient light service of newer software: only looked at, for the test's report",
+      "ambientLightActive": "rs",
+      "currentInteriorLightProfile": "rs"
     }
   },
   "screens": [

@@ -24,7 +24,7 @@ const { Lights } = require('./lib/upstream/lights');
 const { Others } = require('./lib/upstream/others');
 const { hsv, hueOf } = require('./lib/upstream/scenes');
 const { Colours, PROFILES, NAMES, DEFAULT_BRIGHT, MIN_BRIGHT, stepBright } = require('./colours');
-const { Overhead, SLOTS } = require('./overhead');
+const { Overhead, SLOTS, verdict, reportLines } = require('./overhead');
 const { Roof, roofLights, unnamed, unitWords } = require('./roof');
 
 const SWATCHES = [['Red', [255, 0, 0]], ['Orange', [255, 70, 0]], ['Amber', [255, 130, 0]], ['Yellow', [255, 210, 0]], ['Lime', [140, 255, 0]],
@@ -209,11 +209,12 @@ mgu.run({
 
         const drawOverhead = (cv, t) => {
             const v = colours.look(prof), hand = overhead.picks[prof], n = overhead.target(v, prof), learning = overhead.learning, ok = overhead.available;
-            const st = !ok ? ['BMW\'s colour menu does not answer', 'warn'] : learning ? ['Learning: colour ' + learning.n + ' of ' + SLOTS, null]
+            const st = !ok ? ['BMW\'s colour menu does not answer', 'warn'] : learning ? ['Look up: BMW colour ' + learning.n + ' of ' + SLOTS, null]
                 : v === 'car' ? ['Your own colour from BMW\'s menu', null]
-                    : n === null ? ['Press Learn BMW\'s colours once', 'warn'] : ['BMW colour ' + n + (hand ? ', picked by you' : ', the closest to ' + nameOf(v.rgb)), 'ok'];
+                    : n === null ? [overhead.report ? 'Tap a number to try it' : 'Press Learn BMW\'s colours once', 'warn'] : ['BMW colour ' + n + (hand ? ', picked by you' : ', the closest to ' + nameOf(v.rgb)), 'ok'];
             P.status(cv, t, 24, P.TOP, W - 48, 168, { title: 'Small lights next to the reading lamps', state: st[0], color: st[1],
-                sub: 'They only show the colours of BMW\'s own menu, so the closest one is set there.' });
+                sub: learning ? 'Watch the small lights and the footwells: do they change with the number?'
+                    : verdict(overhead.report) || 'They only show the colours of BMW\'s own menu, so the closest one is set there.' });
             G.segment(cv, t, 24, P.TOP + 180, W - 48, 50, PROFILES.map((p) => ({ label: NAMES[p], key: 'op-' + p, on: p === prof, run: () => { prof = p; } })));
             const gap = 12, sw = (W - 48 - 5 * gap) / 6, sh = 70;
             for (let i = 1; i <= SLOTS; i++) {
@@ -241,7 +242,7 @@ mgu.run({
                 color: up.length ? 'ok' : null,
                 sub: 'The small lights next to the reading lamps are not in this list: see the Overhead tab.',
             });
-            const lines = ['# Overhead lamp units'].concat(roof.busy ? ['Asking...'] : roof.units ? roof.units.map((u) => 'Unit ' + u.unit + ': ' + unitWords(u)) : ['Press Check overhead lamps (asks for their status, switches nothing)'])
+            const lines = (overhead.report ? ['# Small overhead lights: last test'].concat(reportLines(overhead.report)) : []).concat(['# Overhead lamp units']).concat(roof.busy ? ['Asking...'] : roof.units ? roof.units.map((u) => 'Unit ' + u.unit + ': ' + unitWords(u)) : ['Press Check overhead lamps (asks for their status, switches nothing)'])
                 .concat(['# Coloured lights the car reports' + (known ? ' (' + lights.lights.length + ')' : '')])
                 .concat(known ? lights.lights.map((l) => l.name + ' (bus ' + (l.bus + 1) + ', no. ' + l.nad + ', place ' + l.loc.toString(16).toUpperCase() + (l.fault ? ', reports a fault' : '') + ')') : ['None yet']);
             list.set('Lights', lines);

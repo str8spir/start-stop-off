@@ -9,7 +9,7 @@ const { kitPage } = require('./kit_page');
 const APP = path.join(__dirname, '..', 'apps', 'cabin_light');
 const { Colours, profileOf, clean, stepBright } = require(path.join(APP, 'colours'));
 const { Roof, roofLights, unnamed, parseUnit, unitWords } = require(path.join(APP, 'roof'));
-const { Overhead, nearest, slotOf } = require(path.join(APP, 'overhead'));
+const { Overhead, nearest, slotOf, verdict, reportLines } = require(path.join(APP, 'overhead'));
 const { Lights } = require(path.join(APP, 'lib', 'upstream', 'lights'));
 
 const log = { info: () => {}, warn: () => {}, error: () => {} };
@@ -132,10 +132,10 @@ async function menuCar(saved) {
     };
     const say = () => st.handlers.statusAmbientLightInteriorColour({ statusMenuAmbientePanoramicRoofInteriorLighting: 'FARBAUSWAHL_' + st.slot });
     const signals = {
-        async watch(i, n, h) { st.handlers = h; setTimeout(say, 1); return { proxy: {}, shutdown() {} }; },
+        async watch(i, n, h) { if (!/ComfortFunctionIuK/.test(i)) return { proxy: {}, shutdown() {} }; st.handlers = h; setTimeout(say, 1); return { proxy: {}, shutdown() {} }; },
         async set(p, f, v) { const n = slotOf(v.controlMenuAmbientePanoramicRoofInteriorLighting); st.sets.push(n); if (BMW[n]) { st.slot = n; setTimeout(say, 2); } },
     };
-    const o = new Overhead({ signals, diag: r.bdc.diag, lights: r.lights, log, gapMs: 0, settleMs: 5, takeMs: 100,
+    const o = new Overhead({ signals, diag: r.bdc.diag, lights: r.lights, log, gapMs: 0, settleMs: 5, takeMs: 100, showMs: 60,
         store: { load: () => st.saved, save: (v) => { st.saved = JSON.parse(JSON.stringify(v)); } } });
     r.colours.overhead = o; o.onLearned = () => r.colours.again();
     await o.start(); await wait(10);
@@ -149,6 +149,39 @@ test('overhead: learns the menu colours from the footwells, puts the driver\'s o
     const r = await menuCar(); await r.o.learn(); await wait(20);
     assert.deepStrictEqual(r.o.map, BMW); assert.strictEqual(r.st.slot, 2); assert.strictEqual(r.o.own, 2);
     assert.strictEqual(r.lights.held, false); r.end();
+});
+test('overhead: the report says what was taken, what the footwells showed and which outputs moved', async () => {
+    const r = await menuCar(), phys = r.bdc.diag.physical;
+    r.bdc.diag.physical = async (at, sid, d, ...x) => (sid === 0x22 && d[0] === 0x48 ? [0x62, 0x48, 0, 0, 10 * r.st.slot, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] : phys(at, sid, d, ...x));
+    await r.o.learn(); await wait(20);
+    const l = reportLines(r.o.report);
+    assert.strictEqual(l[0], 'Last test: 6 of 12 colours taken, and the footwells changed with them');
+    assert.ok(l.indexOf('Not taken: 7, 8, 9, 10, 11, 12') > 0);
+    assert.ok(l.indexOf('Output LCI0 changed: 1=10  2=20  3=30  4=40  5=50  6=60') > 0, l.join('|'));
+    assert.deepStrictEqual(r.st.saved.report, JSON.parse(JSON.stringify(r.o.report)));
+    assert.ok(r.bdc.writes().every((w) => w[2] !== 0x48)); r.end();
+});
+test('overhead: a refused outputs read is asked once; nothing taken and the errors are said', async () => {
+    const r = await menuCar(); r.o.signals.set = async () => { throw new Error('refused'); };
+    await r.o.learn();
+    assert.strictEqual(verdict(r.o.report), 'Last test: the car took none of BMW\'s colours');
+    assert.ok(reportLines(r.o.report).indexOf('Error: refused') > 0); r.end();
+    const q = await menuCar(); await q.o.learn();
+    assert.strictEqual(q.bdc.sent.filter((x) => x[1] === 0x22 && x[2] === 0x48).length, 1);
+    assert.ok(reportLines(q.o.report).some((x) => /^Lamp outputs: not read \(7F 22 11\)/.test(x))); q.end();
+});
+test('overhead: footwells the same for every number: nothing learned, also from an older save', async () => {
+    const same = { 1: [200, 0, 0], 2: [200, 0, 0] };
+    const r = await menuCar({ map: same }); assert.strictEqual(r.o.learned, 0);
+    r.o._footwell = async () => [200, 0, 0];
+    await r.o.learn(); assert.strictEqual(r.o.learned, 0);
+    assert.strictEqual(verdict(r.o.report), 'Last test: 6 of 12 colours taken, but the footwells stayed the same'); r.end();
+});
+test('overhead: a number picked for a profile not in use is shown for a moment', async () => {
+    const r = await menuCar({ map: BMW }); r.colours.set('always', RED); r.colours.set('sport', BLUE); await wait(120);
+    assert.strictEqual(r.st.slot, 3);
+    r.o.pick('sport', 6); await wait(30); assert.strictEqual(r.st.slot, 6);
+    await wait(80); assert.strictEqual(r.st.slot, 3); assert.strictEqual(r.o.picks.sport, 6); r.end();
 });
 test('overhead: learning stopped keeps what was known and puts the colour back', async () => {
     const r = await menuCar({ map: { 4: [0, 32, 254] }, own: 2 }); const p = r.o.learn(); await wait(40); r.o.cancel(); await p;
