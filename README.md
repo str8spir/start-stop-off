@@ -1,6 +1,6 @@
 # start-stop-off
 
-Three small apps for the BMW iDrive 7 head unit (MGU), installed from the
+Four small apps for the BMW iDrive 7 head unit (MGU), installed from the
 [MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for an X5 xDrive45e (G05); each app's section says what
 has been tried in the car.
 
@@ -11,15 +11,16 @@ has been tried in the car.
 | <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.1](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.1) |
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.7.0](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.7.0) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
+| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.2.0](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.2.0) |
 
-All three use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
+All four use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
 changes anything in the car until you switch it on: Start/Stop Off and Ride Height with **Send commands**, Display
-Brightness with **Day boost**. Until then they only read. Our other apps:
+Brightness with **Day boost**, Cabin Light by picking a colour. Until then they only read. Our other apps:
 [Maps on cluster (fast)](https://github.com/str8spir/fast-maps-cluster) and
 [Cluster+ (tuned) and HUD ramp](https://github.com/str8spir/cluster-plus-tuned).
 
 - [Install](#install)
-- [Start/Stop Off](#startstop-off) · [Ride Height](#ride-height) · [Display Brightness](#display-brightness)
+- [Start/Stop Off](#startstop-off) · [Ride Height](#ride-height) · [Display Brightness](#display-brightness) · [Cabin Light](#cabin-light)
 - [The drawn screen](#the-drawn-screen) · [Build and release](#build-and-release) · [Credits and licence](#credits-and-licence)
 
 ## Install
@@ -158,6 +159,40 @@ blocks 3000 / 3005, a scan of 40xx / D5xx / 30xx / DAxx-DBxx at 0x60, and a watc
 The known one-time coding fix (BimmerCode, KOMBI DIM_TAG_NACHT_LICHT_EIN_ENABLE = aktiv, DIM_DTN 7F; HU
 DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/beta/showthread?p=28546502).
 
+## Cabin Light
+
+![Cabin Light 0.2.0](docs/images/cabin-light-0.2.0.png)
+
+One **solid colour** on all the car's ambient lights, and a colour of its own for **Electric**, **Hybrid** and
+**Sport**. No fades or animations. Not tried in the car yet (0.2.0).
+
+- **Always** is the colour for every mode that has none of its own. Each profile can also stay on the **car's own colour**.
+- 14 colours, a finer **shade** with - / +, and **brightness** with - / + in 5 % steps. Settings has the brightness at night (half by default).
+- Picking a colour for a mode you are not in shows it for 5 seconds, then the current one comes back.
+- With a door open the footwells go back to the car, so its white entry light shows. Locked and left: all lights go
+  back to the car and nothing is sent, so it can sleep.
+- Battery Control uses Hybrid's colour; Comfort, Eco Pro and Adaptive use Always.
+
+### The small lights next to the reading lamps
+
+![Overhead](docs/images/cabin-light-overhead-0.2.0.png)
+
+They take no exact colour from the head unit, but they follow the colour picked in BMW's own ambient light menu
+([seen by a G05 owner](https://g05.bimmerpost.com/forums/showthread/1834400/x5-what-are-these-lights)). So the app also sets the
+BMW menu colour closest to yours, while the other lights show your exact one.
+
+- **Learn BMW's colours** (Overhead tab, once, about a minute, parked with the ambient light on) steps through BMW's
+  numbered colours and reads each one back from the footwells. Then your own menu colour is put back.
+- After that the closest one is picked by itself. Or tap a number to choose it for the profile on show.
+- **Car's own colour** puts back the colour you had in BMW's menu.
+- The reading and cabin lamps themselves are on / off only. The **Details** tab lists what the car reports.
+
+**What it sends:** `2E DA5E` / `2E E3D1` to the body module (0x40): colour and brightness for 60 seconds, renewed while
+on. Nothing is coded: when the app stops, the car's own colour is back within a minute. It reads the light list with
+`22 DA5F` / `22 E3D1`. For the overhead lights it sets the menu colour as BMW's menu does (`ambientLightInteriorColour`); that
+one stays until it is changed again. Use one lighting app at a time: it waits while IterioDev's Comfort tool has its ambient colour on, but it
+can't see [Ambient config](https://github.com/cauliflowermossgrape/idrive7-apps), so uninstall that one or set it to the original colour.
+
 ## The drawn screen
 
 Every app here draws its own screen, like M Vitals and Redline: status, live values and buttons on one page, with
@@ -177,7 +212,7 @@ all our apps: see [kit/UPSTREAM.md](kit/UPSTREAM.md).
 
 ```sh
 python3 scripts/mgu_build.py --stub-sdk start_stop   # build (dist/start_stop@<version>.tgz)
-node test/start_stop_tests.js                         # tests (also ride_height_tests.js, display_bright_tests.js)
+node test/start_stop_tests.js                         # tests (also ride_height_tests.js, display_bright_tests.js, cabin_light_tests.js)
 node kit/tools/emu.js start_stop                      # see the screen on a PC: http://localhost:8077
 ```
 
@@ -200,5 +235,7 @@ GPL-3.0 (see LICENSE).
   by chyiz (GPL-3.0), via [str8spir/cluster-plus-tuned](https://github.com/str8spir/cluster-plus-tuned).
 - Diagnostic link and vehicle state (`apps/start_stop/lib/upstream/`), and the Battery Control request: from
   [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
+- Cabin Light's light driver (`apps/cabin_light/lib/upstream/`): Ambient config from
+  [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), unchanged.
 - The engine unit's job: BMW's SGBD descriptions as published in the EdiabasX SGBD reference
   ([emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd)).
