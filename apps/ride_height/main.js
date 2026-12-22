@@ -18,13 +18,16 @@ const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
 const { Recorder } = require('./recorder');
-const { LevelCtl, NAMES: LV_NAMES, ORDER: LV_ORDER } = require('./levelctl');
+const { LevelCtl, NAMES: LV_NAMES, ORDER: LV_ORDER, TARGETS: LV_TARGETS } = require('./levelctl');
+const { PhoneServer } = require('./phone');
+const { LevelTest, METHODS: T_METHODS, METHOD_NAME: T_NAME, LEVEL: T_LEVEL } = require('./leveltest');
+const qr = require('./kit/qr');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
 
 const LV_KEYS = LV_ORDER;
-const VIEWS = [['lc', 'LevelControl'], ['rec', 'Recording'], ['search', 'Search'], ['raw', 'Heights & raw']];
+const VIEWS = [['test', 'Level test log'], ['lc', 'LevelControl'], ['rec', 'Recording'], ['search', 'Search'], ['raw', 'Heights & raw']];
 
 mgu.run({
     async start(ctx) {
@@ -54,6 +57,37 @@ mgu.run({
         }, log)).then((s) => { speedSub = s; }).catch((e) => log.warn('speed: ' + e));
         const rec = new Recorder({ signals, log, instances: (i) => catalog.instances(i) });
 
+        // ---- the guided level test (leveltest.js) ----
+        const test = new LevelTest({
+            lvl, rec, log, dataDir: ctx.dataDir,
+            sample: () => probe.live().then(() => probe.state().heights || null),
+            condition: () => lvl.state().condition,
+        });
+
+        // ---- the phone page (phone.js): off unless Settings > Phone page is on ----
+        const nowKey = (lv) => (!lv ? null : /lowest/.test(lv.name) ? 'n2' : /Sport/.test(lv.name) ? 'n1' : /Normal/.test(lv.name) ? 'normal'
+            : /raised/.test(lv.name) ? 'n3' : 'n4');
+        const phone = new PhoneServer({
+            log,
+            actions: {
+                state: () => {
+                    const s = probe.state(), lv = levelFromHeights(s.heights), ls = lvl.state();
+                    return { level: lv ? lv.name + ', average ' + lv.avg + ' mm' : null, nowKey: nowKey(lv), heights: s.heights || null,
+                        speed: speed === undefined ? null : speed, armed: ls.armed, stopAll: stop.on, last: ls.last, condition: ls.condition,
+                        control: ls.control, busy: ls.busy, levels: LV_KEYS.filter((k) => k !== 'none').map((k) => [k, LV_NAMES[k]]) };
+                },
+                log: () => test.text(),
+                level: (k) => {
+                    if (!LV_TARGETS[k]) return Promise.reject(new Error('unknown level'));
+                    return lvl.press(k, { confirmed: true, by: 'phone' }).then(() => phone.actions.state());
+                },
+            },
+        });
+        const phoneOn = () => ctx.settings.get('phone') === true;
+        const phoneSync = () => { if (phoneOn()) { if (!phone.server) phone.start().catch((e) => log.warn('phone: ' + e)); } else if (phone.server) phone.stop(); };
+        ctx.settings.onChange(() => phoneSync());
+        phoneSync();
+
         // ---- actions (the same guards as before: levelctl.js / height.js) ----
         const askLevel = (k) => lvl.press(k).catch((e) => log.warn('level ' + k + ': ' + e));
         const dc11 = (k) => height.press(k).catch((e) => log.warn(k + ': ' + e));
@@ -81,6 +115,7 @@ mgu.run({
             return doc;
         };
         const docs = {
+            test: () => ['Level test log (' + test.results.length + ' steps) · also on the phone page: Download the level test log', test.text().split('\n').filter((l) => !/^\{/.test(l)).map((l) => (/^# /.test(l) ? l : l.trim())).filter(Boolean)],
             lc: () => { if (!lcDoc) lcDoc = buildLcDoc(); return [lcHead + ' - every member and the data types it uses', lcDoc]; },
             rec: () => {
                 const d = [];
@@ -126,10 +161,10 @@ mgu.run({
         let tab = 0, view = 'lc', live = false;
         const tp = new TextPage();
         let tpView = null, tpLast = false;
-        const showView = (v, last) => { if (v !== view) tp.page = 0; view = v; tab = 1; tpLast = !!last; };
+        const showView = (v, last) => { if (v !== view) tp.page = 0; view = v; tab = 2; tpLast = !!last; };
         ctx.onTab((i) => { tab = i; });
-        ui.onClick('BTN_PAGE', () => { tab = 1 - tab; });
-        ui.onClick('BTN_PREV', () => { tab = 1 - tab; });
+        ui.onClick('BTN_PAGE', () => { tab = (tab + 1) % 4; });
+        ui.onClick('BTN_PREV', () => { tab = (tab + 3) % 4; });
         ui.onClick('BTN_READ', read);
         ui.onClick('BTN_LV_NORMAL', () => askLevel('normal'));
         ctx.hideButton('BTN_READ');
@@ -189,16 +224,79 @@ mgu.run({
                 { label: 'Read again', run: read, key: 'read2' },
             ]);
         };
+        const drawTest = (cv, t) => {
+            const [from, to] = test.step(), run = test.run, h = probe.state().heights;
+            const a = h ? Math.round(((h[0] + h[1] + h[2] + h[3]) / 4) * 10) / 10 : null;
+            P.status(cv, t, 24, P.TOP, W - 48, 176, {
+                title: 'Level test · step ' + (test.idx + 1) + ' of 8' + (run ? ' · recording ' + test.elapsed() + ' s' : ''),
+                state: T_LEVEL[from] + (to < from ? '  down to  ' : '  up to  ') + T_LEVEL[to],
+                sub: 'By: ' + T_NAME[test.method] + ' · now ' + (a === null ? '?' : a + ' mm avg') + ' · allowed? ' + lvl.state().condition,
+                badge: run ? { text: 'Recording', color: 'crit' } : stop.on ? { text: 'Stop all', color: 'crit' } : settings.get('armed') ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
+            });
+            G.segment(cv, t, 24, P.TOP + 188, W - 48, 48, T_METHODS.map((m) => ({ label: T_NAME[m], key: 'tm-' + m, on: test.method === m, run: () => test.setMethod(m) })));
+            P.actions(cv, t, 24, P.TOP + 246, W - 48, 52, run ? [
+                { label: 'Drop this step', run: () => test.cancel(), key: 't-cancel' },
+            ] : [
+                { label: 'Previous step', run: () => test.go(-1), key: 't-prev' },
+                { label: 'Start step ' + (test.idx + 1), run: () => test.start().catch((e) => log.warn('test: ' + e)), key: 't-start', primary: true },
+                { label: 'Next step', run: () => test.go(1), key: 't-next' },
+                { label: 'Clear log', run: () => test.clear(), key: 't-clear', confirm: true },
+            ]);
+            P.actions(cv, t, 24, P.TOP + 308, W - 48, 60, [1, 2, 3, 4, 5].map((l) => ({ label: 'Reached ' + l, run: () => test.reached(l), key: 't-r' + l, busy: !run, primary: !!run && l === to }))
+                .concat([{ label: 'Did not move', run: () => test.reached(0), key: 't-r0', busy: !run }]));
+            P.note(cv, t, 28, P.TOP + 398, W - 56, test.note, run ? 'text' : null);
+            test.results.slice(-1).forEach((r) => P.note(cv, t, 28, P.TOP + 428, W - 56, 'Last: ' + test.summary(r)));
+            P.note(cv, t, 28, 506, W - 56, 'Log: ' + test.results.length + ' steps · Full text > Level test log, or the phone page\'s download');
+        };
+        let qrFor = null, qrCode = null;
+        const drawPhone = (cv, t) => {
+            const url = phone.url();
+            const box = 380, x0 = 40, y0 = P.TOP + 10;
+            if (url) {
+                if (qrFor !== url) { qrFor = url; qrCode = qr.encode(Buffer.from(url), { version: 4, ecl: 'M' }); }
+                const n = qrCode.size + 8, m = Math.floor(box / n), side = m * n;
+                cv.fillRect(x0, y0, side, side, '#ffffff');
+                for (let y = 0; y < qrCode.size; y++) {
+                    for (let x = 0; x < qrCode.size;) {
+                        if (!qrCode.get(x, y)) { x++; continue; }
+                        let e = x;
+                        while (e < qrCode.size && qrCode.get(e, y)) e++;
+                        cv.fillRect(x0 + (x + 4) * m, y0 + (y + 4) * m, (e - x) * m, m, '#000000');
+                        x = e;
+                    }
+                }
+            } else {
+                G.panel(cv, t, x0, y0, box, box, 'Phone page is off');
+            }
+            const tx = x0 + box + 40, tw = W - tx - 40;
+            P.status(cv, t, tx, y0, tw, 176, {
+                title: 'Phone page',
+                state: url ? (phone.phoneSeen() ? 'Phone connected (' + phone.peer + ')' : 'Scan the code with your phone') : (phone.server ? 'Starting…' : 'Off'),
+                color: url ? null : 'dim',
+                sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port : (phone.error || 'Switch it on below or in Settings'),
+                badge: stop.on ? { text: 'Stop all', color: 'crit' } : settings.get('armed') ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
+            });
+            [
+                'The phone must be on the car\'s Wi-Fi: wireless Android Auto / CarPlay, or the car\'s hotspot.',
+                'Only the car\'s Wi-Fi can connect. It does not work over the internet, or once the car is locked and asleep.',
+                'On the phone a level needs a 1.5 s hold. The same guards apply: Send commands on, stationary,',
+                'and Normal by itself once the car moves. Keep people and things clear of the wheels and from under the car.',
+            ].forEach((line, i) => P.note(cv, t, tx + 4, y0 + 214 + i * 32, tw, line));
+            P.actions(cv, t, tx, y0 + 350, tw, 56, [
+                { label: phoneOn() ? 'Switch the phone page off' : 'Switch the phone page on', run: () => ctx.settings.set('phone', !phoneOn(), 'user'), key: 'ph', primary: !phoneOn() },
+                { label: 'New code', run: () => { phone.stop(); phoneSync(); }, key: 'ph-new', busy: !phoneOn() },
+            ]);
+        };
         ctx.loop('MAIN', 4, async () => {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-            if (tab === 0) drawHeight(cv, t); else drawText(cv, t);
-            G.frame(cv, t, ['Height', 'Full text'], tab);
+            if (tab === 0) drawHeight(cv, t); else if (tab === 1) drawTest(cv, t); else if (tab === 2) drawText(cv, t); else drawPhone(cv, t);
+            G.frame(cv, t, ['Height', 'Level test', 'Full text', 'Phone'], tab);
             await ui.image('MAIN_GFX', cv);
         });
 
         // live: once the heights have been read, read level + heights every 2 s while the screen is shown
         const tick = setInterval(() => {
-            if (!ui.isVisible('MAIN') || !probe.state().heights) { live = false; return; }
+            if (!(ui.isVisible('MAIN') || phone.phoneSeen()) || !probe.state().heights) { live = false; return; }
             live = true;
             probe.live().catch((e) => log.warn('live: ' + e));
         }, 2000);
@@ -206,6 +304,6 @@ mgu.run({
         const first = () => { if (link.available) probe.read().catch((e) => log.warn('read: ' + e)); };
         link.on('available', (a) => { if (a) first(); });
         setTimeout(first, 1500);
-        ctx.stop = () => { clearInterval(tick); lvl.stop(); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
+        ctx.stop = () => { clearInterval(tick); test.cancel(); lvl.stop(); phone.stop(); rec.stop().catch(() => {}); if (speedSub) { try { speedSub.shutdown(); } catch (e) { /* gone */ } } };
     },
 });
