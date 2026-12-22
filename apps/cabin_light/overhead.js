@@ -107,6 +107,7 @@ class Overhead {
     constructor(o) {
         this.signals = o.signals; this.diag = o.diag; this.lights = o.lights; this.log = o.log; this.store = o.store;
         this.allowed = o.allowed || (() => true);
+        this.inherits = o.inherits || (() => false);   // a profile that shows Always' colour
         this.gap = o.gapMs === undefined ? GAP_MS : o.gapMs; this.settle = o.settleMs === undefined ? SETTLE_MS : o.settleMs;
         this.takeMs = o.takeMs || TAKE_MS; this.showMs = o.showMs || SHOW_MS;
         const s = o.store.load() || {};
@@ -148,10 +149,18 @@ class Overhead {
         if (first && this._look) this._apply();
     }
 
+    /** The number picked by hand for a profile, or for Always if the profile shows that colour; null = none. */
+    hand(profile) { return slotOf(this.picks[profile]) || (this.inherits(profile) ? slotOf(this.picks.always) : null); }
+    /** A new colour for a profile: the number picked for the one before no longer counts. */
+    unpick(profile) {
+        if (!this.picks[profile]) return;
+        const p = Object.assign({}, this.picks); delete p[profile];
+        this.picks = p; this._save();
+    }
     /** The number a profile's look asks for: null = leave it. */
     target(look, profile) {
         if (look === 'car') return this.ours !== null ? this.own : null;
-        return slotOf(this.picks[profile]) || nearest(this.map, look.rgb);
+        return this.hand(profile) || nearest(this.map, look.rgb);
     }
     follow(look, profile) { clearTimeout(this._shows); this._shows = null; this._look = { look, profile }; this._apply(); }
     pick(profile, n) {
@@ -160,7 +169,7 @@ class Overhead {
         this.picks = p; this._save();
         clearTimeout(this._shows); this._shows = null;
         // a profile not in use: its number shown for a moment, so a press always does something
-        if (slotOf(n) && this._look && this._look.look !== 'car' && this._look.profile !== profile && this.available && !this.learning) {
+        if (slotOf(n) && this._look && this._look.look !== 'car' && this.target(this._look.look, this._look.profile) !== n && this.available && !this.learning) {
             this._want = n;
             this._shows = setTimeout(() => { this._shows = null; this._apply(); }, this.showMs);
             this._next();

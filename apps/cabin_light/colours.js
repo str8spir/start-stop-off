@@ -65,6 +65,8 @@ class Colours {
 
     set(p, v) {
         if (PROFILES.indexOf(p) < 0) return;
+        const was = this.get(p), now = clean(v), rgb = (x) => (x && x.rgb ? x.rgb.join() : String(x));
+        if (this.overhead && rgb(was) !== rgb(now)) this.overhead.unpick(p);
         // (a new object: the settings history compares and keeps the one before)
         this.settings.set('colours', Object.assign({}, this.settings.get('colours'), { [p]: clean(v) }), 'user');
         clearTimeout(this._timer);

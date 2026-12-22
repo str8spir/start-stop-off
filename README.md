@@ -11,7 +11,7 @@ has been tried in the car.
 | <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.2](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.2) |
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.7.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.7.1) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.5.1) |
-| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.2.2](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.2.2) |
+| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.2.3](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.2.3) |
 
 All four use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
 changes anything in the car until you switch it on: Start/Stop Off and Ride Height with **Send commands**, Display
@@ -164,8 +164,8 @@ DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/
 ![Cabin Light 0.2.0](docs/images/cabin-light-0.2.0.png)
 
 One **solid colour** on all the car's ambient lights, and a colour of its own for **Electric**, **Hybrid** and
-**Sport**. No fades or animations. In the car (X5 45e, 2026-12-22) the list of
-lights reads fine; the small overhead lights did not change yet, see below.
+**Sport**. No fades or animations. Works in the car (X5 45e, 2026-12-22): the
+strips, and after learning the small overhead lights too.
 
 - **Always** is the colour for every mode that has none of its own. Each profile can also stay on the **car's own colour**.
 - 14 colours, a finer **shade** with - / +, and **brightness** with - / + in 5 % steps. Settings has the brightness at night (half by default).
@@ -186,7 +186,8 @@ BMW menu colour closest to yours, while the other lights show your exact one.
   numbered colours and reads each one back from the footwells. Then your own menu colour is put back.
 - It is a test too: the **Overhead** and **Details** tabs then say which colours the car took, whether the footwells
   followed, and whether one of the body module's lamp outputs moved (`22 4800`, only read).
-- After that the closest one is picked by itself. Or tap a number to choose it for the profile on show.
+- After that the closest one is picked by itself. Or tap a number to choose it for the profile on show. A new colour goes back to the closest.
+- Before the colours are learned, picking a colour does not move the small lights.
 - **Car's own colour** puts back the colour you had in BMW's menu.
 - The reading and cabin lamps themselves are on / off only. The **Details** tab lists what the car reports.
 

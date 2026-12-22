@@ -61,6 +61,7 @@ mgu.run({
         const stop = { on: false }, others = new Others({ log });
         let colours = null;
         const overhead = new Overhead({ signals, diag, lights, log, store: fileStore(b.dataDir, log),
+            inherits: (p) => p !== 'always' && !colours.get(p),
             allowed: () => !stop.on && !others.comfort && !colours.isAway() });
         colours = new Colours({ settings, lights, log, overhead });
         overhead.onLearned = () => colours.again();
@@ -208,7 +209,7 @@ mgu.run({
         };
 
         const drawOverhead = (cv, t) => {
-            const v = colours.look(prof), hand = overhead.picks[prof], n = overhead.target(v, prof), learning = overhead.learning, ok = overhead.available;
+            const v = colours.look(prof), hand = overhead.hand(prof), n = overhead.target(v, prof), learning = overhead.learning, ok = overhead.available;
             const st = !ok ? ['BMW\'s colour menu does not answer', 'warn'] : learning ? ['Look up: BMW colour ' + learning.n + ' of ' + SLOTS, null]
                 : v === 'car' ? ['Your own colour from BMW\'s menu', null]
                     : n === null ? [overhead.report ? 'Tap a number to try it' : 'Press Learn BMW\'s colours once', 'warn'] : ['BMW colour ' + n + (hand ? ', picked by you' : ', the closest to ' + nameOf(v.rgb)), 'ok'];
@@ -228,7 +229,7 @@ mgu.run({
                 learning ? { label: 'Stop learning', run: () => overhead.cancel(), key: 'ostop' }
                     : { label: 'Learn BMW\'s colours', key: 'learn', primary: !overhead.learned, busy: !ok || stop.on || others.comfort || lights.blind || !lights.lights.length || roof.busy || bg.searching(),
                         run: () => { overhead.learn().catch((e) => log.warn('learn: ' + e)); } },
-                { label: 'Closest colour', key: 'oauto', run: () => overhead.pick(prof, null), busy: !hand || !!learning },
+                { label: 'Closest colour', key: 'oauto', run: () => overhead.pick(overhead.picks[prof] ? prof : 'always', null), busy: !hand || !!learning },
             ]);
         };
 

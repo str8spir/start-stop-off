@@ -137,6 +137,7 @@ async function menuCar(saved) {
     };
     const o = new Overhead({ signals, diag: r.bdc.diag, lights: r.lights, log, gapMs: 0, settleMs: 5, takeMs: 100, showMs: 60,
         store: { load: () => st.saved, save: (v) => { st.saved = JSON.parse(JSON.stringify(v)); } } });
+    o.inherits = (p) => p !== 'always' && !r.colours.get(p);
     r.colours.overhead = o; o.onLearned = () => r.colours.again();
     await o.start(); await wait(10);
     return Object.assign(r, { o, st, menu(n) { st.slot = n; say(); }, end() { o.stop(); r.done(); } });
@@ -182,6 +183,24 @@ test('overhead: a number picked for a profile not in use is shown for a moment',
     assert.strictEqual(r.st.slot, 3);
     r.o.pick('sport', 6); await wait(30); assert.strictEqual(r.st.slot, 6);
     await wait(80); assert.strictEqual(r.st.slot, 3); assert.strictEqual(r.o.picks.sport, 6); r.end();
+});
+test('overhead: a number picked for Always counts in a mode without a colour of its own, not in one with', async () => {
+    const r = await menuCar({ map: BMW }); r.colours.set('always', RED); r.colours.set('sport', BLUE); r.colours.mode(17); await wait(100);
+    r.o.pick('always', 6); await wait(100); assert.strictEqual(r.st.slot, 6);
+    r.colours.mode(15); await wait(30); assert.strictEqual(r.st.slot, 4);
+    r.colours.mode(20); await wait(30); assert.strictEqual(r.st.slot, 6); r.end();
+});
+test('overhead: a new colour goes back to the closest; brightness alone keeps the picked number', async () => {
+    const r = await menuCar({ map: BMW }); r.colours.set('always', RED); await wait(30);
+    r.o.pick('always', 6); await wait(30);
+    r.colours.set('always', { rgb: RED.rgb, bright: 20 }); await wait(30); assert.strictEqual(r.st.slot, 6);
+    r.colours.set('always', BLUE); await wait(30); assert.strictEqual(r.st.slot, 4); assert.strictEqual(r.o.hand('always'), null); r.end();
+});
+test('overhead: the X5 45e as read in the car: red to 5, green to 10, cyan to 8, violet to 12, orange to 3', () => {
+    const X5 = { 1: [21, 22, 16], 2: [21, 22, 16], 3: [35, 18, 2], 4: [35, 18, 2], 5: [39, 8, 0], 6: [39, 8, 0], 7: [19, 29, 14], 8: [0, 31, 35], 9: [0, 31, 35],
+        10: [4, 56, 9], 11: [4, 56, 9], 12: [17, 10, 28] };
+    [[[255, 0, 0], 5], [[0, 255, 40], 10], [[0, 220, 255], 8], [[110, 40, 255], 12], [[255, 130, 0], 3], [[255, 255, 255], 1], [[0, 50, 255], 12]]
+        .forEach((x) => assert.strictEqual(nearest(X5, x[0]), x[1], String(x[0])));
 });
 test('overhead: learning stopped keeps what was known and puts the colour back', async () => {
     const r = await menuCar({ map: { 4: [0, 32, 254] }, own: 2 }); const p = r.o.learn(); await wait(40); r.o.cancel(); await p;
