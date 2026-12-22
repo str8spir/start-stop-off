@@ -19,3 +19,5 @@ jobs:
       - run: node test/ride_height_tests.js
       - run: python3 scripts/mgu_build.py --stub-sdk display_bright
       - run: node test/display_bright_tests.js
+      - run: python3 scripts/mgu_build.py --stub-sdk cabin_light
+      - run: node test/cabin_light_tests.js
