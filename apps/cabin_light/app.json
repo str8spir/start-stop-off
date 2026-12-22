@@ -2,7 +2,7 @@
   "id": "cabin_light",
   "title": "Cabin Light",
   "description": "One solid colour on all the car's ambient lights, and a colour of its own for Electric, Hybrid and Sport. No effects. Nothing is changed until you pick a colour; the car's own colour is one press away",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "autostart": true,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",

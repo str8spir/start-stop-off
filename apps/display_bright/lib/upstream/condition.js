@@ -12,7 +12,9 @@
  *
  *   const sub = watchCondition(signals, log, (n) => ...);   // n: 1..12, each change; sub: the watch (or null)
  *   watchCondition(signals, log, fn, { strict: true })       // only the car's own state, never the partial networks:
- *                                                              what decides that nothing may be sent (kit/runtime/diag.js)
+ *                                                              what decides that nothing may be sent (kit/runtime/diag.js);
+ *                                                              n is also undefined once the last copy that said the
+ *                                                              ignition is on goes unavailable (15, SIGNAL_UNBEFUELLT)
  *
  * The head unit's own power mode (de.bmw.infotainment.lifecycle.lifecycle.Lifecycle powerStateDetailed, instance
  * Front: declared by every app, kit/tools/build.py PLATFORM_PROXIES): its screen on for someone (FULL_ON_USER_ON,
@@ -41,7 +43,8 @@ function fromValue(v, strict) {
 }
 const isParked = (n) => n !== undefined && n <= 3;
 
-/** In strict mode only, report undefined when the last copy indicating ignition explicitly goes unavailable. */
+/** Watch both copies; onState(n) on each change of the state. Never throws: resolves to the watch or null.
+ *  Strict: also onState(undefined) once the last copy that said the ignition is on goes unavailable (15). */
 function watchCondition(signals, log, onState, opts) {
     const strict = !!(opts && opts.strict);
     if (!signals || typeof signals.watch !== 'function') return Promise.resolve(null);
@@ -73,24 +76,32 @@ const POWER = { SLEEP_MODE_ALL_OFF: 0, POWERDOWN_MODE_USER_OFF: 7, FLASH_MODE_US
     ICONIC_EXPERIENCE_MODE: 60, FETRAWE_USER_OFF: 70, FOND_LOCK: 80, WELCOME_SCREEN: 90, GOODBYE_SCREEN: 92,
     FULL_ON_USER_ON: 99, ENTERTAINMENT_MODE_USER_ON: 100 };
 const POWER_ON = [60, 80, 90, 92, 99, 100];
-/** a powerStateDetailed value (name or number) -> true (in use), false (off / going to sleep), undefined (invalid) */
-function powerOn(v) {
+const SLEEP = [POWER.SLEEPDELAY_MODE_USER_OFF, POWER.SLEEP_MODE_ALL_OFF, POWER.POWERDOWN_MODE_USER_OFF,
+    POWER.SHUTDOWN_MODE_USER_OFF, POWER.TEMPSHUTDOWN_USER_OFF];
+function powerState(v) {
     const x = v && typeof v === 'object' ? (v.powerStateDetailed !== undefined ? v.powerStateDetailed : v.value) : v;
     const n = typeof x === 'number' ? x : POWER[x];
     if (typeof n !== 'number' || n === 255) return undefined;
-    if (POWER_ON.indexOf(n) >= 0) return true;
-    return Object.keys(POWER).some((k) => POWER[k] === n) ? false : undefined;
+    if (POWER_ON.includes(n)) return 'on';
+    if (SLEEP.includes(n)) return 'sleep';
+    return Object.keys(POWER).some((k) => POWER[k] === n) ? 'off' : undefined;
 }
-/** Watch the head unit's power mode; onPower(on, raw) on each change. Never throws. */
-function watchPower(signals, log, onPower) {
+/** a powerStateDetailed value (name or number) -> true (in use), false (off / going to sleep), undefined (invalid) */
+function powerOn(v) {
+    const state = powerState(v);
+    return state === undefined ? undefined : state === 'on';
+}
+/** onPower(on, raw, sleeping). Only the diagnostic link needs changes between screen off and sleep. */
+function watchPower(signals, log, onPower, opts) {
     if (!signals || typeof signals.watch !== 'function') return Promise.resolve(null);
     let last;
     return Promise.resolve().then(() => signals.watch(POWER_IFACE, 'Front', {
         powerStateDetailed: (v) => {
-            const on = powerOn(v);
-            if (on === undefined || on === last) return;
-            last = on;
-            try { onPower(on, v && typeof v === 'object' ? JSON.stringify(v) : String(v)); } catch (e) { if (log) log.warn('power mode: ' + (e && e.message || e)); }
+            const state = powerState(v);
+            const on = state === 'on', key = opts && opts.distinguishSleep ? state : on;
+            if (state === undefined || key === last) return;
+            last = key;
+            try { onPower(on, v && typeof v === 'object' ? JSON.stringify(v) : String(v), state === 'sleep'); } catch (e) { if (log) log.warn('power mode: ' + (e && e.message || e)); }
         },
     }, log)).catch((e) => { if (log) log.warn('power mode: ' + (e && e.message || e)); return null; });
 }

@@ -8,7 +8,7 @@ Every one of our head-unit apps draws its screen with this kit, not with BMW's l
 | `tools/hu-stub.js`, `tools/preview.js`, `tools/kit_harness.js`, `tools/emu.js`, `emu/web/` | the same repository's PC tools; two small patches, applied by `scripts/kit_sync.py` | MIT |
 | `ours/` | ours: the parts our pages are made of (`page.js`), long text in pages (`textpage.js`) | GPL-3.0 |
 
-Commit: `ae2776251708a2aa32d6a78d62c9c619931f39ba` (2026-12-19)
+Commit: `ae2776251708a2aa32d6a78d62c9c619931f39ba` (2026-12-19); `diag.js`, `condition.js`, `i18n.js` from `c54e9009ea4962d6dc0abc8b695da93594d66a8a` (2026-12-22: sleep-guard fix #348, "undefined" fix #353)
 
 ## Why this kit
 
