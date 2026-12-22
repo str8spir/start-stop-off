@@ -42,6 +42,12 @@ function clean(v) {
     return { rgb: v.rgb.map(byte), bright: Math.max(MIN_BRIGHT, Math.min(100, Math.round(b))) };
 }
 
+/** One press of - / + : the next multiple of |d| that way, MIN_BRIGHT to 100. */
+function stepBright(b, d) {
+    const n = Math.abs(d), v = d > 0 ? (Math.floor(b / n) + 1) * n : (Math.ceil(b / n) - 1) * n;
+    return Math.max(MIN_BRIGHT, Math.min(100, v));
+}
+
 class Colours {
     constructor(o) {
         this.settings = o.settings; this.lights = o.lights; this.log = o.log;
@@ -106,4 +112,4 @@ class Colours {
     stop() { clearTimeout(this._timer); }
 }
 
-module.exports = { Colours, PROFILES, NAMES, profileOf, clean, DEFAULT_BRIGHT, PREVIEW_MS };
+module.exports = { Colours, PROFILES, NAMES, profileOf, clean, stepBright, DEFAULT_BRIGHT, MIN_BRIGHT, PREVIEW_MS };

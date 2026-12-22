@@ -7,7 +7,7 @@ const assert = require('assert');
 const path = require('path');
 const { kitPage } = require('./kit_page');
 const APP = path.join(__dirname, '..', 'apps', 'cabin_light');
-const { Colours, profileOf, clean } = require(path.join(APP, 'colours'));
+const { Colours, profileOf, clean, stepBright } = require(path.join(APP, 'colours'));
 const { Roof, roofLights, unnamed, parseUnit, unitWords } = require(path.join(APP, 'roof'));
 const { Lights } = require(path.join(APP, 'lib', 'upstream', 'lights'));
 
@@ -54,6 +54,9 @@ test('driving modes: names and wire numbers', () => {
 test('a damaged saved colour is no colour', () => {
     assert.strictEqual(clean({ rgb: [1, 'x', 3] }), null);
     assert.deepStrictEqual(clean({ rgb: [300, -4, 7], bright: 1 }), { rgb: [255, 0, 7], bright: 5 });
+});
+test('brightness: 5 % a press, 5 to 100, an odd value to the next step', () => {
+    assert.deepStrictEqual([[50, 5], [50, -5], [100, 5], [95, 5], [5, -5], [52, 5], [52, -5]].map((x) => stepBright(x[0], x[1])), [55, 45, 100, 100, 5, 55, 50]);
 });
 test('nothing picked: nothing is written', async () => {
     const r = await rig(); r.colours.apply(); r.colours.mode(15); await wait(30);

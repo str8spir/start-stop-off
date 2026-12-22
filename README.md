@@ -11,7 +11,7 @@ has been tried in the car.
 | <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.0](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.0) |
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
-| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.1.0](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.1.0) |
+| <img src="apps/cabin_light/icon.png" width="48"> | [**Cabin Light**](#cabin-light) | One solid colour on all ambient lights, and one for each driving mode | [0.1.1](https://github.com/str8spir/start-stop-off/releases/tag/cabin_light%400.1.1) |
 
 All four use the same drawn screen as M Vitals and Redline and have **Stop all** in their settings. None of them
 changes anything in the car until you switch it on: Start/Stop Off and Ride Height with **Send commands**, Display
@@ -153,13 +153,13 @@ DIM_CURVE_X2 00 00) is from [this bimmerpost thread](https://g05.bimmerpost.com/
 
 ## Cabin Light
 
-![Cabin Light 0.1.0](docs/images/cabin-light-0.1.0.png)
+![Cabin Light 0.1.1](docs/images/cabin-light-0.1.1.png)
 
 One **solid colour** on all the car's ambient lights, and a colour of its own for **Electric**, **Hybrid** and
-**Sport**. No fades or animations. Not tried in the car yet (0.1.0).
+**Sport**. No fades or animations. Not tried in the car yet (0.1.1).
 
 - **Always** is the colour for every mode that has none of its own. Each profile can also stay on the **car's own colour**.
-- 14 colours, a finer **shade** with - / +, and five brightness levels. Settings has the brightness at night (half by default).
+- 14 colours, a finer **shade** with - / +, and **brightness** with - / + in 5 % steps. Settings has the brightness at night (half by default).
 - Picking a colour for a mode you are not in shows it for 5 seconds, then the current one comes back.
 - With a door open the footwells go back to the car, so its white entry light shows. Locked and left: all lights go
   back to the car and nothing is sent, so it can sleep.

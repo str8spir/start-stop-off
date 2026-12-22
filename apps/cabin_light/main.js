@@ -20,13 +20,13 @@ const { watchCondition, watchPower, isParked } = require('./kit/condition');
 const { Lights } = require('./lib/upstream/lights');
 const { Others } = require('./lib/upstream/others');
 const { hsv, hueOf } = require('./lib/upstream/scenes');
-const { Colours, PROFILES, NAMES, DEFAULT_BRIGHT } = require('./colours');
+const { Colours, PROFILES, NAMES, DEFAULT_BRIGHT, MIN_BRIGHT, stepBright } = require('./colours');
 const { Roof, roofLights, unnamed, unitWords } = require('./roof');
 
 const SWATCHES = [['Red', [255, 0, 0]], ['Orange', [255, 70, 0]], ['Amber', [255, 130, 0]], ['Yellow', [255, 210, 0]], ['Lime', [140, 255, 0]],
     ['Green', [0, 255, 40]], ['Turquoise', [0, 255, 150]], ['Cyan', [0, 220, 255]], ['Ice blue', [90, 170, 255]], ['Blue', [0, 50, 255]],
     ['Violet', [110, 40, 255]], ['Pink', [255, 30, 150]], ['Warm white', [255, 170, 90]], ['White', [255, 255, 255]]];
-const LEVELS = [10, 25, 50, 75, 100];
+const STEP = 5;                     // % of brightness a press of - / + changes
 const SHADE = 6;                    // degrees of hue a press of Shade - / + moves
 const READ_FAILS = 3, AGAIN_MS = 120000;
 const DOORS = ['statusDoorSwitchDRD', 'statusDoorSwitchPSD', 'statusDoorSwitchDRDR', 'statusDoorSwitchPSDR'];
@@ -128,6 +128,8 @@ mgu.run({
         const pick = (rgb) => colours.set(prof, { rgb, bright: base().bright });
         const shade = (d) => { const c = base(); if (!isGrey(c.rgb)) colours.set(prof, { rgb: hsv((hueOf(c.rgb) + d + 360) % 360, 1, 1), bright: c.bright }); };
 
+        const bright = (d) => { const c = base(); colours.set(prof, { rgb: c.rgb, bright: stepBright(c.bright, d) }); };
+
         /** The state in one line, and its colour. */
         const state = () => {
             if (stop.on) return ['Stop all is on: the lights are not written', 'warn'];
@@ -171,9 +173,12 @@ mgu.run({
             cv.roundRect(X + 102, ry, 200, 56, 6, c ? c.rgb : withAlpha('#ffffff', 0.06));
             cv.text(c ? (off ? nameOf(c.rgb) : 'Shade') : 'Car\'s own', X + 202, ry + 36, 22, c ? textOn(c.rgb) : t.dim, { font: 'bold', align: 'center' });
             G.button(cv, t, X + 314, ry, 72, 56, '+', () => shade(SHADE), { key: 'sh+', busy: off });
-            cv.text('Brightness', X + 420, ry + 36, 22, t.dim);
-            G.segment(cv, t, X + 540, ry, CW - 558, 56, LEVELS.map((n) => ({ label: n + ' %', key: 'b-' + n, on: !!c && c.bright === n, busy: !c,
-                run: () => colours.set(prof, { rgb: base().rgb, bright: n }) })));
+            const bx = X + 500, bw = CW - 518;
+            G.button(cv, t, bx, ry, 72, 56, '-', () => bright(-STEP), { key: 'br-', busy: !c || c.bright <= MIN_BRIGHT });
+            cv.roundRect(bx + 84, ry, bw - 168, 56, 6, withAlpha('#ffffff', 0.06));
+            if (c) cv.roundRect(bx + 84, ry + 50, Math.max(6, (bw - 168) * c.bright / 100), 6, 3, t.sel || t.accent);
+            cv.text('Brightness' + (c ? ' ' + c.bright + ' %' : ''), bx + bw / 2, ry + 35, 24, c ? t.text : t.dim, { font: 'bold', align: 'center' });
+            G.button(cv, t, bx + bw - 72, ry, 72, 56, '+', () => bright(STEP), { key: 'br+', busy: !c || c.bright >= 100 });
             P.actions(cv, t, X + 18, P.TOP + 340, CW - 36, 58, [
                 { label: 'Car\'s own colour', run: () => colours.set(prof, prof === 'always' ? null : 'car'), key: 'car', primary: look === 'car' && (prof === 'always' || !!colours.get(prof)) },
                 prof === 'always' ? null : { label: 'Same as Always', run: () => colours.set(prof, null), key: 'same', primary: !colours.get(prof) },
