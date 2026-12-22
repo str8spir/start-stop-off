@@ -8,7 +8,7 @@ has been tried in the car.
 
 | | App | What it does | Latest |
 |---|---|---|---|
-| <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.0](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.0) |
+| <img src="apps/start_stop/icon.png" width="48"> | [**Start/Stop Off**](#startstop-off) | Auto start/stop off with one press, back to normal with another | [0.3.1](https://github.com/str8spir/start-stop-off/releases/tag/start_stop%400.3.1) |
 | <img src="apps/ride_height/icon.png" width="48"> | [**Ride Height**](#ride-height) | The air suspension's five levels from the head unit, with live corner heights | [0.5.1](https://github.com/str8spir/start-stop-off/releases/tag/ride_height%400.5.1) |
 | <img src="apps/display_bright/icon.png" width="48"> | [**Display Brightness**](#display-brightness) | Keeps the head-unit screen bright by day behind tinted windows | [0.4.0](https://github.com/str8spir/start-stop-off/releases/tag/display_bright%400.4.0) |
 
