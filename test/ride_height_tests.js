@@ -410,7 +410,7 @@ test('built app (drawn screen, kit hu-stub): both pages draw, buttons send nothi
         assert.strictEqual(p.errors.length, 0, p.errors.join('; '));
         assert.strictEqual(p.hu.settings.get('armed'), false, 'ships disarmed');
         let page = await p.frame();
-        ['Unit 0x76', 'Not armed', 'FRONT LEFT', 'REAR RIGHT', 'LevelControl'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
+        ['Level', '1', 'Loading', '5', 'Off-road', 'Not armed', 'FRONT LEFT', 'REAR RIGHT'].forEach((k) => assert.ok(page.indexOf(k) >= 0, k + ' in ' + page));
         await p.press('BTN_LV_NORMAL'); await p.press('BTN_LV_NORMAL');
         page = await p.frame();
         assert.ok(/Not armed: switch on/.test(page), page);

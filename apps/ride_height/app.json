@@ -1,8 +1,8 @@
 {
   "id": "ride_height",
-  "title": "Ride Height (probe)",
+  "title": "Ride Height",
   "description": "Look at the air suspension unit (VDP): its variant, the four corner heights live and the level worked out from them. Ask for a level (Normal, N1-N4) through the head unit's own LevelControl interface, only while stationary, with a second press. Ships disarmed: nothing is sent until you switch on Send commands",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "autostart": false,
   "license": "GPL-3.0-only",
   "vendor": "str8spir",
@@ -54,7 +54,7 @@
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Ride Height (probe)",
+      "title": "Ride Height",
       "buttons": [
         [
           "BTN_READ",

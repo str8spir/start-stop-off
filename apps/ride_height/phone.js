@@ -172,41 +172,57 @@ class PhoneServer {
 
 // The page: one file, no outside resources. Polls the state every second; a level needs a 1.5 s hold.
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Ride Height</title><style>
-body{margin:0;background:#0b0d12;color:#e8ecf2;font:16px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-main{max-width:520px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:4px 0 12px;color:#5aa9ff}
-.card{background:#151924;border-radius:14px;padding:14px;margin-bottom:12px}
-.big{font-size:26px;font-weight:700}.dim{color:#8b95a7;font-size:14px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.grid div{background:#0f131b;border-radius:10px;padding:8px;text-align:center}
-.lv{position:relative;display:block;width:100%;margin:8px 0;padding:18px;border:0;border-radius:12px;background:#1e2533;color:#e8ecf2;font-size:20px;font-weight:600;overflow:hidden;touch-action:none}
-.lv .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#2f6fd6;opacity:.55}
-.lv span{position:relative}.lv.now{outline:2px solid #5aa9ff}
-.cancel{background:#5a2330}.badge{float:right;font-size:13px;padding:3px 8px;border-radius:8px;background:#5a4a12}
-.ok{background:#1f5a2c}.bad{background:#6a1f2a}#msg{min-height:20px}
+<meta name="theme-color" content="#000000"><title>Ride Height</title><style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#f2f2f2;font:16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:12px 14px 28px}
+header{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 12px;border-bottom:1px solid #2a2d33;margin-bottom:14px}
+header h1{font-size:22px;font-weight:400;margin:0}
+.badge{font-size:14px;font-weight:700;padding:4px 10px;border-radius:6px;background:#3d3010;color:#f5a623}
+.badge.ok{background:#12351c;color:#46c35f}.badge.crit{background:#3d1216;color:#ff4d4d}
+.panel{position:relative;background:#141619;border-radius:2px;padding:16px 16px 14px;margin-bottom:14px}
+.panel:before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#5aa9ff 0 18px,#0b0d12 18px 22px,#1c69d4 22px 40px,#0b0d12 40px 44px,#e22718 44px 62px,#0b0d12 62px 66px,#d0d0d0 66px)}
+.title{font-size:17px;font-weight:700;margin-bottom:6px}
+.big{font-size:30px;font-weight:700;line-height:1.15}.dim{color:#8c9099;font-size:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.tiles div{background:#1c1f24;border-radius:4px;padding:8px 10px}.tiles small{display:block;color:#8c9099;font-size:11px;letter-spacing:.08em;text-transform:uppercase}.tiles b{font-size:19px}
+.scale{position:relative;height:46px;margin:14px 8px 0}.scale .bar{position:absolute;left:0;right:0;top:12px;height:4px;background:#2a2d33;border-radius:2px}
+.scale i{position:absolute;top:4px;width:3px;height:20px;margin-left:-1px;background:#555a63;border-radius:2px}.scale i.on{background:#e22718}
+.scale em{position:absolute;top:28px;width:20px;margin-left:-10px;text-align:center;font-style:normal;font-size:13px;color:#8c9099}
+.scale u{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:8px;background:#46c35f;display:none}
+.lv{position:relative;display:flex;align-items:center;width:100%;margin:0 0 8px;padding:10px 12px;border:1px solid #2f3238;border-radius:8px;background:#1c1f24;color:#f2f2f2;text-align:left;overflow:hidden;touch-action:none;font:inherit}
+.lv .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#e22718;opacity:.45}
+.lv .n{position:relative;flex:none;width:40px;height:40px;border-radius:20px;background:#2f3238;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;margin-right:14px}
+.lv .t{position:relative;flex:1}.lv .t b{display:block;font-size:20px}.lv .t small{color:#8c9099;font-size:14px}
+.lv .tag{position:relative;font-size:12px;font-weight:700;color:#46c35f}
+.lv.now{border:2px solid #e22718;background:#262a30}.lv.now .n{background:#e22718}
+.btn{display:block;width:100%;padding:14px;border:1px solid #3a3d44;border-radius:6px;background:#1c1f24;color:#f2f2f2;font:600 18px system-ui,sans-serif;text-align:center;text-decoration:none;margin-top:8px}
+#msg{min-height:20px;margin-top:8px}.warn{color:#f5a623}
 </style></head><body><main>
-<h1>Ride Height <span id="armed" class="badge">…</span></h1>
-<div class="card"><div class="dim">Level now (from the heights)</div><div id="level" class="big">…</div>
-<div class="grid"><div><div class="dim">Front left</div><b id="fl">?</b></div><div><div class="dim">Front right</div><b id="fr">?</b></div>
-<div><div class="dim">Rear left</div><b id="rl">?</b></div><div><div class="dim">Rear right</div><b id="rr">?</b></div></div>
-<div class="dim" style="margin-top:8px">+ = lower than Normal · <span id="speed"></span></div></div>
-<div class="card"><div class="dim">Hold a level for 1.5 s. Keep people and things clear of the wheels and from under the car.</div>
-<div id="buttons"></div><button class="lv cancel" id="cancel"><span>Cancel request</span></button>
-<div id="msg" class="dim"></div></div>
-<div class="dim" id="cond"></div>
-<p><a id="log" style="color:#5aa9ff" href="#">Download the level test log</a></p>
+<header><h1>Ride Height</h1><span id="armed" class="badge">…</span></header>
+<div class="panel"><div class="title">Ride height</div><div id="level" class="big">…</div><div class="dim"><span id="speed"></span> · + = lower than Normal</div>
+<div class="scale"><div class="bar"></div><div id="ticks"></div><u id="mark"></u></div>
+<div class="tiles"><div><small>Front left</small><b id="fl">--</b></div><div><small>Front right</small><b id="fr">--</b></div>
+<div><small>Rear left</small><b id="rl">--</b></div><div><small>Rear right</small><b id="rr">--</b></div></div></div>
+<div class="panel"><div class="title">Level</div><div class="dim warn" style="margin-bottom:10px">Hold a level for 1.5 s. Keep people and things clear of the wheels and from under the car.</div>
+<div id="buttons"></div><button class="btn" id="cancel">Cancel the change</button><div id="msg" class="dim"></div><div class="dim" id="cond"></div></div>
+<div class="panel"><div class="title">Level test log</div><div class="dim">Steps recorded in the Level test tab on the car screen.</div><a id="log" class="btn" href="#">Download the log</a></div>
 </main><script>
-var T=new URLSearchParams(location.search).get('t'),HOLD=1500,st=null;
+var T=new URLSearchParams(location.search).get('t'),HOLD=1500,st=null,MM={n2:40,n3:20,normal:0,n1:-20,n4:-40};
 function $(i){return document.getElementById(i)}
 function api(p,b){return fetch(p+'?t='+encodeURIComponent(T),b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(function(r){return r.json()})}
-function mm(x){return typeof x==='number'?x.toFixed(1)+' mm':'?'}
-function show(s){st=s;$('level').textContent=s.level||'unknown';var h=s.heights||[];$('fl').textContent=mm(h[0]);$('fr').textContent=mm(h[1]);$('rl').textContent=mm(h[2]);$('rr').textContent=mm(h[3]);
+function mm(x){return typeof x==='number'?(x>0?'+':'')+x.toFixed(1)+' mm':'--'}
+function pos(v){return Math.max(0,Math.min(100,(50-v)))+'%'}
+function show(s){st=s;$('level').textContent=s.level||'Level unknown';var h=s.heights||[];$('fl').textContent=mm(h[0]);$('fr').textContent=mm(h[1]);$('rl').textContent=mm(h[2]);$('rr').textContent=mm(h[3]);
 $('speed').textContent=s.speed===null||s.speed===undefined?'speed unknown':Math.round(s.speed)+' km/h';
-var a=$('armed');a.textContent=s.stopAll?'Stop all':s.armed?'Armed':'Not armed';a.className='badge '+(s.armed&&!s.stopAll?'ok':'bad');
-$('msg').textContent=s.last||'';$('cond').textContent='Allowed now? '+s.condition+' · last asked '+s.control;
-if(!$('buttons').children.length){s.levels.forEach(function(l){var b=document.createElement('button');b.className='lv';b.innerHTML='<i class="fill"></i><span></span>';b.querySelector('span').textContent=l[1];hold(b,l[0]);$('buttons').appendChild(b)})}
-Array.prototype.forEach.call($('buttons').children,function(b,i){b.classList.toggle('now',s.levels[i]&&s.levels[i][0]===s.nowKey)})}
+var a=$('armed');a.textContent=s.stopAll?'Stop all':s.armed?'Armed':'Not armed';a.className='badge'+(s.stopAll?' crit':s.armed?' ok':'');
+$('msg').textContent=s.last||'';$('cond').textContent='Allowed now: '+s.condition+' · last asked: '+s.control;
+if(!$('buttons').children.length){s.levels.forEach(function(l){var b=document.createElement('button');b.className='lv';
+b.innerHTML='<i class="fill"></i><span class="n"></span><span class="t"><b></b><small></small></span><span class="tag"></span>';
+b.querySelector('.n').textContent=l[1].slice(0,1);b.querySelector('b').textContent=l[1].slice(2);b.querySelector('small').textContent=l[2]||'';hold(b,l[0]);$('buttons').appendChild(b);
+var t=document.createElement('i');t.style.left=pos(MM[l[0]]);t.dataset.k=l[0];$('ticks').appendChild(t);var e=document.createElement('em');e.style.left=pos(MM[l[0]]);e.textContent=l[1].slice(0,1);$('ticks').appendChild(e)})}
+Array.prototype.forEach.call($('buttons').children,function(b,i){var on=s.levels[i]&&s.levels[i][0]===s.nowKey;b.classList.toggle('now',on);b.querySelector('.tag').textContent=on?'NOW':''});
+Array.prototype.forEach.call($('ticks').querySelectorAll('i'),function(t){t.classList.toggle('on',t.dataset.k===s.nowKey)});
+var avg=h.length===4?(h[0]+h[1]+h[2]+h[3])/4:null;$('mark').style.display=avg===null?'none':'block';if(avg!==null)$('mark').style.left=pos(avg)}
 function hold(b,k){var t0=0,raf=0,f=b.querySelector('.fill');function stop(){t0=0;cancelAnimationFrame(raf);f.style.width='0'}
 function step(){if(!t0)return;var p=(Date.now()-t0)/HOLD;f.style.width=Math.min(100,p*100)+'%';if(p>=1){stop();$('msg').textContent='Sending…';api('/api/level',{level:k}).then(show).catch(function(e){$('msg').textContent='Failed: '+e})}else raf=requestAnimationFrame(step)}
 b.addEventListener('pointerdown',function(e){e.preventDefault();t0=Date.now();step()});['pointerup','pointerleave','pointercancel'].forEach(function(n){b.addEventListener(n,stop)})}

@@ -22,11 +22,14 @@ const { LevelCtl, NAMES: LV_NAMES, ORDER: LV_ORDER, TARGETS: LV_TARGETS } = requ
 const { PhoneServer, ownAddresses } = require('./phone');
 const { LevelTest, METHODS: T_METHODS, METHOD_NAME: T_NAME, LEVEL: T_LEVEL } = require('./leveltest');
 const qr = require('./kit/qr');
+const { withAlpha } = require('./kit/canvas');
 
 const hex = (n) => (n >>> 0).toString(16).toUpperCase().padStart(2, '0');
 const mm = (x) => (typeof x === 'number' ? x.toFixed(1) + ' mm' : '?');
 
 const LV_KEYS = LV_ORDER;
+const LV_SUB = { n2: 'Lowest, for loading', n3: 'Lowered', normal: 'Standard height', n1: 'Higher, up to 60 km/h', n4: 'Highest, off-road' };
+const LV_MM = { n2: 40, n3: 20, normal: 0, n1: -20, n4: -40 };
 const VIEWS = [['test', 'Level test log'], ['lc', 'LevelControl'], ['rec', 'Recording'], ['search', 'Search'], ['raw', 'Heights & raw']];
 
 mgu.run({
@@ -72,9 +75,9 @@ mgu.run({
             actions: {
                 state: () => {
                     const s = probe.state(), lv = levelFromHeights(s.heights), ls = lvl.state();
-                    return { level: lv ? lv.name + ', average ' + lv.avg + ' mm' : null, nowKey: nowKey(lv), heights: s.heights || null,
+                    return { level: lv ? LV_NAMES[nowKey(lv)] + ' · ' + (lv.avg > 0 ? '+' : '') + lv.avg + ' mm' : null, nowKey: nowKey(lv), heights: s.heights || null,
                         speed: speed === undefined ? null : speed, armed: ls.armed, stopAll: stop.on, last: ls.last, condition: ls.condition,
-                        control: ls.control, busy: ls.busy, levels: LV_KEYS.filter((k) => k !== 'none').map((k) => [k, LV_NAMES[k]]) };
+                        control: ls.control, busy: ls.busy, levels: LV_KEYS.filter((k) => k !== 'none').map((k) => [k, LV_NAMES[k], LV_SUB[k]]) };
                 },
                 log: () => test.text(),
                 level: (k) => {
@@ -172,41 +175,54 @@ mgu.run({
         rec.onChange(() => { if (view === 'rec') tpLast = true; });
 
         const drawHeight = (cv, t) => {
-            const s = probe.state(), h = s.heights, lv = levelFromHeights(h), hs = height.state(), ls = lvl.state();
-            const armed = hs.armed;
-            // level and the four corners
-            P.status(cv, t, 24, P.TOP, 760, 176, {
-                title: 'Ride height' + (live ? ' (live, every 2 s)' : ''),
-                state: lv ? lv.name + ', average ' + lv.avg + ' mm' : (s.busy ? 'Reading…' : 'Level unknown: press Read'),
+            const s = probe.state(), h = s.heights, lv = levelFromHeights(h), ls = lvl.state(), now = nowKey(lv);
+            const armed = ls.armed, accent = t.sel || t.accent;
+            // left: the five levels, like Cabin Light's profiles; a press asks for it (second press sends)
+            G.panel(cv, t, 24, P.TOP, 372, 420, 'Level');
+            LV_KEYS.filter((k) => k !== 'none').forEach((k, i) => {
+                const x = 40, y = P.TOP + 50 + i * 73, w = 340, rh = 66, on = k === now, pend = ls.pending === k;
+                cv.roundRect(x, y, w, rh, 8, withAlpha('#ffffff', on ? 0.16 : 0.05));
+                cv.strokeRoundRect(x, y, w, rh, 8, on || pend ? 2 : 1, pend ? t.warn : on ? accent : withAlpha('#ffffff', 0.14));
+                cv.roundRect(x + 14, y + 13, 40, 40, 20, on ? accent : withAlpha('#ffffff', 0.12));
+                cv.text(LV_NAMES[k].slice(0, 1), x + 34, y + 42, 24, on ? '#ffffff' : t.text, { font: 'bold', align: 'center' });
+                cv.text(LV_NAMES[k].slice(2), x + 70, y + 30, 24, t.text, { font: 'bold' });
+                cv.text(P.fit(cv, LV_SUB[k], 18, w - 150), x + 70, y + 54, 18, t.dim);
+                if (pend) cv.text('PRESS AGAIN', x + w - 14, y + 30, 16, t.warn, { font: 'bold', align: 'right' });
+                else if (on) cv.text('NOW', x + w - 14, y + 30, 16, t.ok, { font: 'bold', align: 'right' });
+                cv.target(x, y, w, rh, () => askLevel(k), 'lv-' + k, 8);
+            });
+            // right: where the car is now
+            const X = 412, CW = W - 24 - X;
+            P.status(cv, t, X, P.TOP, CW, 176, {
+                title: 'Ride height' + (live ? ' · live' : ''),
+                state: lv ? LV_NAMES[now] + ' · ' + (lv.avg > 0 ? '+' : '') + lv.avg + ' mm' : (s.busy ? 'Reading…' : 'Level unknown: press Read again'),
                 color: lv ? null : 'dim',
-                sub: 'Unit 0x' + hex(s.addr) + ' · SGBD ' + (s.sgbd || '?') + ' · + = lower than Normal',
+                sub: ls.held ? 'Holding ' + LV_NAMES[ls.held] + ': back to Normal by itself once the car moves' : 'Average of the four corners · + = lower than Normal',
                 badge: stop.on ? { text: 'Stop all', color: 'crit' } : armed ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
             });
-            P.tiles(cv, t, 800, P.TOP, 776, 80, [
+            P.tiles(cv, t, X, P.TOP + 188, CW, 76, [
                 { label: 'Front left', value: h ? mm(h[0]) : null }, { label: 'Front right', value: h ? mm(h[1]) : null },
-            ]);
-            P.tiles(cv, t, 800, P.TOP + 96, 776, 80, [
                 { label: 'Rear left', value: h ? mm(h[2]) : null }, { label: 'Rear right', value: h ? mm(h[3]) : null },
             ]);
-            // the head unit's own level control
-            const lp = G.panel(cv, t, 24, P.TOP + 192, W - 48, 150, 'Ask the head unit (LevelControl): ' + (ls.available ? 'ready' : 'not connected yet') + ' · allowed? ' + ls.condition + ' · last asked ' + ls.control);
-            P.actions(cv, t, lp.x + 18, lp.y + 60, lp.w - 36, 56, LV_KEYS.map((k) => ({
-                label: ls.pending === k ? 'Again: ' + LV_NAMES[k] : (k === 'none' ? 'Cancel' : LV_NAMES[k]),
-                run: () => askLevel(k), key: 'lv-' + k, primary: ls.pending === k, color: ls.pending === k ? 'warn' : null, busy: ls.busy,
-            })));
-            P.note(cv, t, lp.x + 18, lp.y + 142, lp.w - 36, ls.last + (ls.held ? ' · holding ' + LV_NAMES[ls.held] + ' (Normal once the car moves)' : ''));
-            // BMW's own job on the unit (2E DC11) and reading
-            P.actions(cv, t, 24, P.TOP + 358, 760, 52, [
-                { label: hs.pending === 'low' ? 'Again: Low' : 'Low (DC11)', run: () => dc11('low'), key: 'low', busy: hs.busy, color: hs.pending === 'low' ? 'warn' : null },
-                { label: hs.pending === 'normal' ? 'Again: Normal' : 'Normal (DC11)', run: () => dc11('normal'), key: 'normal', busy: hs.busy, color: hs.pending === 'normal' ? 'warn' : null },
-                { label: hs.pending === 'high' ? 'Again: High' : 'High (DC11)', run: () => dc11('high'), key: 'high', busy: hs.busy, color: hs.pending === 'high' ? 'warn' : null },
-            ]);
-            P.actions(cv, t, 800, P.TOP + 358, 776, 52, [
+            // the height scale: 1 (low) on the left, 5 (high) on the right, marker at the average
+            const sx = X + 40, sw = CW - 80, sy = P.TOP + 306, at = (v) => sx + sw * Math.max(0, Math.min(1, (50 - v) / 100));
+            cv.roundRect(sx, sy - 3, sw, 6, 3, withAlpha('#ffffff', 0.14));
+            LV_KEYS.filter((k) => k !== 'none').forEach((k) => {
+                const px = at(LV_MM[k]);
+                cv.roundRect(px - 2, sy - 12, 4, 24, 2, k === now ? accent : withAlpha('#ffffff', 0.35));
+                cv.text(LV_NAMES[k].slice(0, 1), px, sy + 38, 18, k === now ? t.text : t.dim, { font: 'bold', align: 'center' });
+            });
+            if (lv) { const px = at(lv.avg); cv.roundRect(px - 10, sy - 10, 20, 20, 10, t.ok); }
+            cv.text('lower', sx, sy - 20, 16, t.dim);
+            cv.text('higher', sx + sw, sy - 20, 16, t.dim, { align: 'right' });
+            P.actions(cv, t, X, P.TOP + 360, CW, 58, [
+                { label: ls.pending === 'none' ? 'Again: Cancel' : 'Cancel the change', run: () => askLevel('none'), key: 'lv-none', color: ls.pending === 'none' ? 'warn' : null, busy: ls.busy },
                 { label: 'Read again', run: read, key: 'read', busy: s.busy },
-                { label: 'Find the unit', run: find, key: 'find', busy: s.busy },
-                { label: 'Full text', run: () => showView('raw'), key: 'full' },
+                { label: 'Details', run: () => showView('raw'), key: 'full' },
             ]);
-            P.note(cv, t, 28, 506, W - 56, stop.on ? 'Stop all is on: nothing is sent' : (armed ? '' : 'Not armed: buttons send nothing. ') + 'DC11: ' + hs.last + (hs.held ? ' · holding ' + hs.held : ''));
+            const allowed = ls.condition && ls.condition !== '?' ? ' · allowed: ' + ls.condition : '';
+            P.note(cv, t, 28, 496, W - 56, stop.on ? 'Stop all is on: nothing is sent' : (armed ? '' : 'Not armed: switch on "Send commands" in Settings. ') + ls.last + allowed,
+                stop.on ? 'crit' : armed ? null : 'warn');
         };
         const drawText = (cv, t) => {
             G.segment(cv, t, 24, P.TOP + 4, 1000, 48, VIEWS.map((v) => ({ label: v[1], key: 'v-' + v[0], on: view === v[0], run: () => showView(v[0], v[0] === 'rec') })));
@@ -246,7 +262,7 @@ mgu.run({
                 .concat([{ label: 'Did not move', run: () => test.reached(0), key: 't-r0', busy: !run }]));
             P.note(cv, t, 28, P.TOP + 398, W - 56, test.note, run ? 'text' : null);
             test.results.slice(-1).forEach((r) => P.note(cv, t, 28, P.TOP + 428, W - 56, 'Last: ' + test.summary(r)));
-            P.note(cv, t, 28, 506, W - 56, 'Log: ' + test.results.length + ' steps · Full text > Level test log, or the phone page\'s download');
+            P.note(cv, t, 28, 506, W - 56, 'Log: ' + test.results.length + ' steps · Details > Level test log, or the phone page\'s download');
         };
         let qrFor = null, qrCode = null;
         let addrs = [], addrAt = 0;
@@ -298,7 +314,7 @@ mgu.run({
         ctx.loop('MAIN', 4, async () => {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
             if (tab === 0) drawHeight(cv, t); else if (tab === 1) drawTest(cv, t); else if (tab === 2) drawText(cv, t); else drawPhone(cv, t);
-            G.frame(cv, t, ['Height', 'Level test', 'Full text', 'Phone'], tab);
+            G.frame(cv, t, ['Height', 'Level test', 'Details', 'Phone'], tab);
             await ui.image('MAIN_GFX', cv);
         });
 
