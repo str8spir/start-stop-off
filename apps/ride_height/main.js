@@ -14,6 +14,7 @@ const G = require('./kit/gauges');
 const P = require('./kit/ours/page');
 const { TextPage } = require('./kit/ours/textpage');
 const { Diag } = require('./lib/upstream/diag');
+const { watchCondition } = require('./lib/upstream/condition');
 const { Probe } = require('./probe');
 const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
@@ -47,7 +48,9 @@ mgu.run({
         const probe = new Probe({ link, log });
         let speed;
         const height = new Height({ link, probe, settings, log, speed: () => speed });
-        const lvl = new LevelCtl({ signals, settings, log, speed: () => speed }).start();
+        let vcond;   // vehicle condition (lib/upstream/condition.js): <= 5 = not ready to drive (engine and READY off)
+        const lvl = new LevelCtl({ signals, settings, log, speed: () => speed, parked: () => vcond !== undefined && vcond <= 5 }).start();
+        watchCondition(signals, log, (n) => { vcond = n; log.info('vehicle condition: ' + n); });
         if (ctx.onPanic) ctx.onPanic((on) => { stop.on = !!on; log.info('stop all: ' + (on ? 'on, nothing is sent' : 'off')); });
         let speedSub = null;
         Promise.resolve(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {

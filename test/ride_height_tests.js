@@ -334,6 +334,18 @@ test('phone page from home Wi-Fi: log download only, never the level buttons', a
     ph.stop();
 });
 
+test('LevelControl: speed unknown is fine while the car is not ready to drive (engine off)', async () => {
+    const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
+    let parked = false;
+    const sent = [];
+    const lc = new LevelCtl({ signals: { set: async (p, f, v) => { sent.push(v); } }, settings: { get: () => true }, log: { info() {}, warn() {} },
+        speed: () => undefined, parked: () => parked });
+    lc.sub = { proxy: {} };
+    assert.ok(/Speed unknown/.test(lc.gate()));
+    parked = true;
+    assert.strictEqual(lc.gate(), null);
+});
+
 test('LevelControl: confirmed (phone hold) skips the second press but not the guards', async () => {
     const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
     const sent = [];

@@ -42,6 +42,7 @@ class LevelCtl {
         this.signals = o.signals;
         this.settings = o.settings;
         this.speed = o.speed || (() => undefined);
+        this.parked = o.parked || (() => false);   // vehicle condition <= 5: not ready to drive, so it can't be moving
         this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => Date.now());
         this.sub = null;
@@ -95,7 +96,7 @@ class LevelCtl {
         if (!this.armed()) return 'Not armed: switch on "Send commands" in Settings first';
         if (!(this.sub && this.sub.proxy) || typeof this.signals.set !== 'function') return 'LevelControl not available (yet)';
         const v = this.speed();
-        if (v === undefined) return 'Speed unknown: only while stationary';
+        if (v === undefined) return this.parked() ? null : 'Speed unknown: only while stationary';
         if (v > STILL_KMH) return 'Only while stationary';
         return null;
     }
