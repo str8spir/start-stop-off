@@ -36,6 +36,15 @@ function allowedPeer(ip) {
     const m = /^172\.16\.222\.(\d+)$/.exec(ip);
     return !!m && Number(m[1]) >= 96 && Number(m[1]) <= 127;
 }
+/** All of the head unit's own IPv4 addresses (name address), for the Phone tab. */
+function ownAddresses() {
+    const out = [];
+    try {
+        const all = os.networkInterfaces();
+        Object.keys(all).forEach((k) => (all[k] || []).forEach((i) => { if (i.family === 'IPv4' && !i.internal) out.push(k + ' ' + i.address); }));
+    } catch (e) { /* none */ }
+    return out;
+}
 function ownAddress() {
     try {
         const all = os.networkInterfaces();
@@ -58,6 +67,7 @@ class PhoneServer {
         this.ports = o.ports || PORTS;
         this.address = o.address || ownAddress;
         this.server = null; this.port = null; this.error = null; this.token = null; this.lastSeen = 0; this.peer = null;
+        this.tries = 0; this.lastTry = null;
     }
 
     running() { return !!(this.server && this.port); }
@@ -98,14 +108,17 @@ class PhoneServer {
         res.end(body);
     }
 
+    _try(ip, verdict) { this.tries++; this.lastTry = { at: Date.now(), ip: bare(ip), verdict }; }
+
     _req(req, res) {
-        if (!allowedPeer(req.socket && req.socket.remoteAddress)) { this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
+        const ip = req.socket && req.socket.remoteAddress;
+        if (!allowedPeer(ip)) { this._try(ip, 'refused: not the car Wi-Fi range'); this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
         let u;
         try { u = new (require('url').URL)(req.url, 'http://x'); } catch (e) { this._send(res, 400, 'bad request'); return; }
         const token = u.searchParams.get('t') || req.headers['x-token'];
         if (u.pathname === '/favicon.ico') { this._send(res, 404, ''); return; }
-        if (!this.token || !same(token, this.token)) { this._send(res, 403, 'Scan the QR code on the car screen again (Ride Height > Phone)'); return; }
-        this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress);
+        if (!this.token || !same(token, this.token)) { this._try(ip, 'refused: old or missing code'); this._send(res, 403, 'Scan the QR code on the car screen again (Ride Height > Phone)'); return; }
+        this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress); this._try(ip, 'ok');
         if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, PAGE, 'text/html; charset=utf-8'); return; }
         if (req.method === 'GET' && u.pathname === '/log' && this.actions.log) {
             res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8',
@@ -180,4 +193,4 @@ $('log').href='/log?t='+encodeURIComponent(T);
 poll();setInterval(poll,1000);
 </script></body></html>`;
 
-module.exports = { PhoneServer, allowedPeer, PORTS, PAGE };
+module.exports = { ownAddresses, PhoneServer, allowedPeer, PORTS, PAGE };

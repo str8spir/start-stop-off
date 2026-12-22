@@ -19,7 +19,7 @@ const { Height, levelFromHeights } = require('./height');
 const catalog = require('./catalog');
 const { Recorder } = require('./recorder');
 const { LevelCtl, NAMES: LV_NAMES, ORDER: LV_ORDER, TARGETS: LV_TARGETS } = require('./levelctl');
-const { PhoneServer } = require('./phone');
+const { PhoneServer, ownAddresses } = require('./phone');
 const { LevelTest, METHODS: T_METHODS, METHOD_NAME: T_NAME, LEVEL: T_LEVEL } = require('./leveltest');
 const qr = require('./kit/qr');
 
@@ -249,6 +249,7 @@ mgu.run({
             P.note(cv, t, 28, 506, W - 56, 'Log: ' + test.results.length + ' steps · Full text > Level test log, or the phone page\'s download');
         };
         let qrFor = null, qrCode = null;
+        let addrs = [], addrAt = 0;
         const drawPhone = (cv, t) => {
             const url = phone.url();
             const box = 380, x0 = 40, y0 = P.TOP + 10;
@@ -276,11 +277,14 @@ mgu.run({
                 sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port : (phone.error || 'Switch it on below or in Settings'),
                 badge: stop.on ? { text: 'Stop all', color: 'crit' } : settings.get('armed') ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
             });
+            if (!addrAt || Date.now() - addrAt > 5000) { addrAt = Date.now(); addrs = ownAddresses(); }
+            const lt = phone.lastTry;
             [
-                'The phone must be on the car\'s Wi-Fi: wireless Android Auto / CarPlay, or the car\'s hotspot.',
-                'Only the car\'s Wi-Fi can connect. It does not work over the internet, or once the car is locked and asleep.',
-                'On the phone a level needs a 1.5 s hold. The same guards apply: Send commands on, stationary,',
-                'and Normal by itself once the car moves. Keep people and things clear of the wheels and from under the car.',
+                'Car addresses: ' + (addrs.length ? addrs.join(' · ') : 'none found'),
+                lt ? 'Phone tries: ' + phone.tries + ' · last from ' + lt.ip + ', ' + lt.verdict + ', ' + Math.round((Date.now() - lt.at) / 1000) + ' s ago'
+                    : (url ? 'No phone has reached the page yet' : ''),
+                'Phone on the car\'s Wi-Fi (hotspot or wireless Android Auto). Nothing arrives? Turn mobile data and VPN off.',
+                'A level needs a 1.5 s hold, same guards. Keep clear of the wheels and from under the car.',
             ].forEach((line, i) => P.note(cv, t, tx + 4, y0 + 214 + i * 32, tw, line));
             P.actions(cv, t, tx, y0 + 350, tw, 56, [
                 { label: phoneOn() ? 'Switch the phone page off' : 'Switch the phone page on', run: () => ctx.settings.set('phone', !phoneOn(), 'user'), key: 'ph', primary: !phoneOn() },
