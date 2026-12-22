@@ -37,6 +37,25 @@ function allowedPeer(ip) {
     return !!m && Number(m[1]) >= 96 && Number(m[1]) <= 127;
 }
 /** All of the head unit's own IPv4 addresses (name address), for the Phone tab. */
+/** Home / other private network (RFC 1918), outside the car's own hotspot range: log download only. */
+function homePeer(ip) {
+    ip = bare(ip);
+    if (allowedPeer(ip)) return false;
+    return /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+}
+/** The head unit's own address on another private network (e.g. home Wi-Fi), or null. */
+function homeAddress() {
+    try {
+        const all = os.networkInterfaces();
+        let found = null, wifi = null;
+        Object.keys(all).forEach((k) => (all[k] || []).forEach((i) => {
+            if (i.family !== 'IPv4' || i.internal || !homePeer(i.address) || /^172\.16\.222\./.test(i.address)) return;
+            found = found || i.address;
+            if (/^(wl|mlan|wifi)/i.test(k)) wifi = wifi || i.address;
+        }));
+        return wifi || found;
+    } catch (e) { return null; }
+}
 function ownAddresses() {
     const out = [];
     try {
@@ -66,12 +85,14 @@ class PhoneServer {
         this.log = o.log || { info() {}, warn() {} };
         this.ports = o.ports || PORTS;
         this.address = o.address || ownAddress;
+        this.homeAddr = o.homeAddress || homeAddress;
         this.server = null; this.port = null; this.error = null; this.token = null; this.lastSeen = 0; this.peer = null;
         this.tries = 0; this.lastTry = null;
     }
 
     running() { return !!(this.server && this.port); }
     phoneSeen() { return Date.now() - this.lastSeen < 4000; }
+    logUrl() { const h = this.homeAddr(); return this.running() && h ? 'http://' + h + ':' + this.port + '/log?t=' + this.token : null; }
     url() { return this.running() ? 'http://' + this.address() + ':' + this.port + '/?t=' + this.token : null; }
 
     /** Listen on the first free port. Resolves when listening (or failed on every port). */
@@ -112,13 +133,15 @@ class PhoneServer {
 
     _req(req, res) {
         const ip = req.socket && req.socket.remoteAddress;
-        if (!allowedPeer(ip)) { this._try(ip, 'refused: not the car Wi-Fi range'); this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
+        const home = homePeer(ip);
+        if (!allowedPeer(ip) && !home) { this._try(ip, 'refused: not the car Wi-Fi range'); this._send(res, 403, 'Only from the car\'s Wi-Fi'); return; }
         let u;
         try { u = new (require('url').URL)(req.url, 'http://x'); } catch (e) { this._send(res, 400, 'bad request'); return; }
         const token = u.searchParams.get('t') || req.headers['x-token'];
         if (u.pathname === '/favicon.ico') { this._send(res, 404, ''); return; }
         if (!this.token || !same(token, this.token)) { this._try(ip, 'refused: old or missing code'); this._send(res, 403, 'Scan the QR code on the car screen again (Ride Height > Phone)'); return; }
-        this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress); this._try(ip, 'ok');
+        if (home && !(req.method === 'GET' && u.pathname === '/log')) { this._try(ip, 'refused: from home Wi-Fi only the log'); this._send(res, 403, 'From this network only the log download works. Level buttons only on the car\'s own Wi-Fi.'); return; }
+        if (home) { this._try(ip, 'ok (log)'); } else { this.lastSeen = Date.now(); this.peer = bare(req.socket.remoteAddress); this._try(ip, 'ok'); }
         if (req.method === 'GET' && u.pathname === '/') { this._send(res, 200, PAGE, 'text/html; charset=utf-8'); return; }
         if (req.method === 'GET' && u.pathname === '/log' && this.actions.log) {
             res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8',
@@ -193,4 +216,4 @@ $('log').href='/log?t='+encodeURIComponent(T);
 poll();setInterval(poll,1000);
 </script></body></html>`;
 
-module.exports = { ownAddresses, PhoneServer, allowedPeer, PORTS, PAGE };
+module.exports = { ownAddresses, homePeer, PhoneServer, allowedPeer, PORTS, PAGE };

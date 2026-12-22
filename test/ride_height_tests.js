@@ -308,6 +308,32 @@ test('phone page: token, car Wi-Fi only, hold-confirmed level goes through the s
     assert.strictEqual(ph.url(), null);
 });
 
+test('phone page from home Wi-Fi: log download only, never the level buttons', async () => {
+    const { PhoneServer, homePeer } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'phone'));
+    assert.ok(homePeer('192.168.1.20') && homePeer('::ffff:10.0.0.7') && homePeer('172.20.1.2'));
+    assert.ok(!homePeer('172.16.222.100') && !homePeer('8.8.8.8') && !homePeer('127.0.0.1'));
+    const asked = [];
+    const ph = new PhoneServer({ ports: [0], address: () => '172.16.222.97', homeAddress: () => '192.168.1.50', log: { info() {}, warn() {} },
+        actions: { state: () => ({}), level: async (k) => { asked.push(k); return { ok: true }; }, log: () => 'LOG TEXT' } });
+    assert.ok(await ph.start());
+    assert.ok(/^http:\/\/192\.168\.1\.50:\d+\/log\?t=/.test(ph.logUrl()), ph.logUrl());
+    const call = (method, url) => new Promise((resolve) => {
+        const res = { st: 0, body: '', writeHead(s) { this.st = s; }, end(b) { this.body = String(b || ''); resolve(this); } };
+        const req = { method, url, headers: {}, socket: { remoteAddress: '::ffff:192.168.1.20' }, setEncoding() {}, on(ev, fn) { if (ev === 'data') fn(JSON.stringify({ level: 'n2' })); if (ev === 'end') fn(); } };
+        ph._req(req, res);
+    });
+    const t = ph.token;
+    const log = await call('GET', '/log?t=' + t);
+    assert.strictEqual(log.st, 200); assert.strictEqual(log.body, 'LOG TEXT');
+    assert.strictEqual((await call('GET', '/log?t=bad')).st, 403);
+    assert.strictEqual((await call('GET', '/?t=' + t)).st, 403);
+    assert.strictEqual((await call('GET', '/api/state?t=' + t)).st, 403);
+    assert.strictEqual((await call('POST', '/api/level?t=' + t)).st, 403);
+    assert.deepStrictEqual(asked, []);
+    assert.ok(!ph.phoneSeen(), 'a home download does not count as a phone at the car');
+    ph.stop();
+});
+
 test('LevelControl: confirmed (phone hold) skips the second press but not the guards', async () => {
     const { LevelCtl } = require(path.join(__dirname, '..', 'apps', 'ride_height', 'levelctl'));
     const sent = [];

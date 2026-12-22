@@ -250,8 +250,11 @@ mgu.run({
         };
         let qrFor = null, qrCode = null;
         let addrs = [], addrAt = 0;
+        let qrLog = false;
         const drawPhone = (cv, t) => {
-            const url = phone.url();
+            const logUrl = phone.logUrl();
+            if (!logUrl) qrLog = false;
+            const url = qrLog ? logUrl : phone.url();
             const box = 380, x0 = 40, y0 = P.TOP + 10;
             if (url) {
                 if (qrFor !== url) { qrFor = url; qrCode = qr.encode(Buffer.from(url), { version: 4, ecl: 'M' }); }
@@ -271,10 +274,10 @@ mgu.run({
             }
             const tx = x0 + box + 40, tw = W - tx - 40;
             P.status(cv, t, tx, y0, tw, 176, {
-                title: 'Phone page',
-                state: url ? (phone.phoneSeen() ? 'Phone connected (' + phone.peer + ')' : 'Scan the code with your phone') : (phone.server ? 'Starting…' : 'Off'),
+                title: qrLog ? 'Level test log on home Wi-Fi (download only)' : 'Phone page',
+                state: qrLog ? 'Phone on the same Wi-Fi as the car, then scan' : url ? (phone.phoneSeen() ? 'Phone connected (' + phone.peer + ')' : 'Scan the code with your phone') : (phone.server ? 'Starting…' : 'Off'),
                 color: url ? null : 'dim',
-                sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port : (phone.error || 'Switch it on below or in Settings'),
+                sub: url ? url.replace(/\?t=.*/, '') + ' · port ' + phone.port + (qrLog ? ' · level buttons only on the car\'s own Wi-Fi' : '') : (phone.error || 'Switch it on below or in Settings'),
                 badge: stop.on ? { text: 'Stop all', color: 'crit' } : settings.get('armed') ? { text: 'Armed', color: 'ok' } : { text: 'Not armed', color: 'warn' },
             });
             if (!addrAt || Date.now() - addrAt > 5000) { addrAt = Date.now(); addrs = ownAddresses(); }
@@ -289,6 +292,7 @@ mgu.run({
             P.actions(cv, t, tx, y0 + 350, tw, 56, [
                 { label: phoneOn() ? 'Switch the phone page off' : 'Switch the phone page on', run: () => ctx.settings.set('phone', !phoneOn(), 'user'), key: 'ph', primary: !phoneOn() },
                 { label: 'New code', run: () => { phone.stop(); phoneSync(); }, key: 'ph-new', busy: !phoneOn() },
+                { label: qrLog ? 'Show the level code' : 'Log code for home Wi-Fi', run: () => { qrLog = !qrLog; }, key: 'ph-log', busy: !logUrl },
             ]);
         };
         ctx.loop('MAIN', 4, async () => {
