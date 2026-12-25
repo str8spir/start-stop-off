@@ -76,6 +76,7 @@ class Boost {
         this.store = o.store || { load: () => null, save: () => {} };
         this.orig = null;        // the car's own block
         this.written = null;     // what we last wrote (null: the car's own is in place)
+        this.unsure = false;     // a write went unanswered or unread: RAM may hold either curve until a read says
         this.night = null;       // 'day' | 'night' | null (unknown)
         this.lights = null;      // true: headlights on, false: off, null: not known
         this.last = 'Nothing written';
@@ -161,13 +162,16 @@ class Boost {
 
     /**
      * Read the curve back and write again if RAM isn't what is wanted (a failed or lost write). Cheap: one read, and a
-     * write only on a difference. Called every few seconds by main.js.
+     * write only on a difference. Called every few seconds by main.js. With no boost wanted, none in place and no write
+     * in doubt there is nothing to check, so nothing is sent (0.5.2).
      */
     check() {
+        if (!this.wanted() && !this.written && !this.unsure) return this.chain;
         this.chain = this.chain.then(async () => {
             if (!this.orig) return;
             const want = this.wanted() || this.orig;
             const now = await this._read();
+            if (now && same(now, want)) { this.unsure = false; if (want === this.orig) this.written = null; }
             if (!now || same(now, want) || (this.stuckFor && same(this.stuckFor, want))) return;
             this.log.info('boost: RAM differs from what is wanted, writing again');
             this.forced = true;
@@ -194,8 +198,9 @@ class Boost {
             try { await this.link.physical(HU_ADDR, 0x10, [0x03], 2000, (x) => x && (x[0] === 0x50 || x[0] === 0x7F)); } catch (e) { /* tried */ }
             r = await this._send(DID.concat(target));
         }
-        if (!r.ok) { this.last = (want ? 'Day level' : 'Car\'s own') + ' not written: ' + r.reason; this._changed(); return; }
+        if (!r.ok) { this.unsure = true; this.last = (want ? 'Day level' : 'Car\'s own') + ' not written: ' + r.reason; this._changed(); return; }
         const back = await this._read();
+        this.unsure = !back;
         this.written = want ? (back || want) : null;
         this.store.save(want ? { orig: this.orig, written: this.written } : null);
         const ok = !back || same(back, target);

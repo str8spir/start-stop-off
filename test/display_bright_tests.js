@@ -305,6 +305,36 @@ test('a boosted curve in RAM with no note is never taken for the car\'s own', as
     assert.deepStrictEqual(stock, CAR, 'the unboosted curve is kept as the stock copy');
 });
 
+test('no boost: check() sends nothing; a write left in doubt is still put right', async () => {
+    const { link, st } = fakeScreen();
+    const set = { mode: 'off' };
+    const b = new Boost({ link, settings: { get: (k) => set[k], onChange() {} } });
+    await b.capture();
+    await b.apply();
+    let n = st.sent.length;
+    await b.check();
+    assert.strictEqual(st.sent.length, n, 'boost off: nothing sent');
+    set.mode = 'always';
+    await b.apply();
+    n = st.sent.length;
+    await b.check();
+    assert.ok(st.sent.length > n, 'boost on: still checked');
+    // the car takes the boost but its answer is lost, then boost is switched off
+    set.mode = 'off'; await b.apply();
+    assert.deepStrictEqual(st.ram, CAR);
+    const real = link.physical;
+    link.physical = async (...a) => { const r = await real(...a); return a[1] === 0x2E ? null : r; };
+    set.mode = 'always'; await b.apply();
+    link.physical = real;
+    assert.notDeepStrictEqual(st.ram, CAR);
+    set.mode = 'off'; await b.apply();
+    await b.check();
+    assert.deepStrictEqual(st.ram, CAR, 'the car\'s own curve is back');
+    n = st.sent.length;
+    await b.check();
+    assert.strictEqual(st.sent.length, n, 'and nothing more is sent');
+});
+
 (async () => {
     let fail = 0;
     for (const t of tests) {

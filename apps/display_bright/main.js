@@ -242,7 +242,8 @@ mgu.run({
             await ui.image('MAIN_GFX', cv);
         });
 
-        // every 10 s: the curve in RAM read back; written again if it isn't what is wanted (a failed write-back)
+        // every 10 s: the curve in RAM read back; written again if it isn't what is wanted (a failed write-back);
+        // nothing is sent while there is no boost to look after
         const guard = setInterval(() => { if (link.available) boost.check(); }, 10000);
         if (guard.unref) guard.unref();
         const tick = setInterval(() => {
